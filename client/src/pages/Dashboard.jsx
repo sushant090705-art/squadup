@@ -120,8 +120,14 @@ function Dashboard() {
                   <button
                     key={item.name}
                     onClick={() => {
-                      setActiveTab(item.name);
                       setMobileMenu(false);
+
+                      if (item.name === 'Profile') {
+                        navigate('/profile');
+                        return;
+                      }
+
+                      setActiveTab(item.name);
                     }}
                     className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${active ? 'bg-purple-600/20 text-purple-300 ring-1 ring-purple-500/30' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}
                   >
