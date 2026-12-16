@@ -1,6 +1,12 @@
 
 const PlayerProfile = require('../models/PlayerProfile');
 
+// Escape special regex characters in search input
+const escapeRegex = (value) => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+};
+
+
 // Create a new player profile
 exports.createProfile = async (req, res, next) => {
   try {
@@ -99,7 +105,7 @@ exports.updateProfile = async (req, res, next) => {
     }
 
     if (displayName !== undefined) {
-      if (!displayName.trim()) {
+      if (typeof displayName !== 'string' || !displayName.trim()) {
         return res.status(400).json({
           success: false,
           message: 'Display name cannot be empty.'
@@ -120,6 +126,91 @@ exports.updateProfile = async (req, res, next) => {
       success: true,
       message: 'Player profile updated successfully.',
       profile
+    });
+
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+// Get all public player profiles with search and filters
+exports.getAllPlayers = async (req, res, next) => {
+  try {
+    const {
+      search,
+      game,
+      role,
+      region,
+      preferredMode,
+      page = 1,
+      limit = 12
+    } = req.query;
+
+    const currentPage = Math.max(parseInt(page, 10) || 1, 1);
+    const pageLimit = Math.min(
+      Math.max(parseInt(limit, 10) || 12, 1),
+      50
+    );
+
+    const filter = {};
+
+    // Search by display name, in-game name, or region
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(
+        escapeRegex(search.trim()),
+        'i'
+      );
+
+      filter.$or = [
+        { displayName: searchRegex },
+        { 'games.inGameName': searchRegex },
+        { region: searchRegex }
+      ];
+    }
+
+    // Filter by game
+    if (game) {
+      filter['games.game'] = game;
+    }
+
+    // Filter by player role
+    if (role) {
+      filter['games.role'] = role;
+    }
+
+    // Filter by region
+    if (region) {
+      filter.region = new RegExp(
+        escapeRegex(region.trim()),
+        'i'
+      );
+    }
+
+    // Filter by preferred game mode
+    if (preferredMode) {
+      filter['games.preferredMode'] = preferredMode;
+    }
+
+    const totalPlayers = await PlayerProfile.countDocuments(filter);
+
+    const players = await PlayerProfile.find(filter)
+      .select('-user -__v')
+      .sort({ createdAt: -1 })
+      .skip((currentPage - 1) * pageLimit)
+      .limit(pageLimit)
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Player profiles fetched successfully.',
+      pagination: {
+        totalPlayers,
+        currentPage,
+        totalPages: Math.ceil(totalPlayers / pageLimit),
+        pageLimit
+      },
+      players
     });
 
   } catch (error) {

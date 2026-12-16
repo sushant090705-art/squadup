@@ -5,6 +5,7 @@ const helmet = require('helmet');
 
 const authRoutes = require('./routes/authRoutes');
 const playerProfileRoutes = require('./routes/playerProfileRoutes');
+const squadRoutes = require('./routes/squadRoutes');
 
 const {
   notFound,
@@ -12,6 +13,23 @@ const {
 } = require('./middleware/errorHandler');
 
 const app = express();
+
+// Validate all imported middleware and routers
+const requiredMiddleware = {
+  authRoutes,
+  playerProfileRoutes,
+  squadRoutes,
+  notFound,
+  errorHandler
+};
+
+for (const [name, middleware] of Object.entries(requiredMiddleware)) {
+  if (typeof middleware !== 'function') {
+    throw new TypeError(
+      `${name} must export a function, but received ${typeof middleware}. Check its module.exports.`
+    );
+  }
+}
 
 const allowedOrigins = (
   process.env.CLIENT_URL ||
@@ -42,7 +60,7 @@ app.use(express.json({ limit: '20kb' }));
 
 // Health check
 app.get('/api/health', (req, res) => {
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     message: 'SquadUp API is running'
   });
@@ -51,8 +69,9 @@ app.get('/api/health', (req, res) => {
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/player-profile', playerProfileRoutes);
+app.use('/api/squads', squadRoutes);
 
-// 404 and error handling (must remain at the bottom)
+// 404 and error handling
 app.use(notFound);
 app.use(errorHandler);
 

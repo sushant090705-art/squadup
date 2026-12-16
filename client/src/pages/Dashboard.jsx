@@ -21,28 +21,43 @@ import {
   Menu,
   X,
   LogOut,
+  RefreshCw,
 } from 'lucide-react';
 
-import { useState } from 'react';
+import FindSquads from '../components/squads/FindSquads';
+import MySquad from '../components/squads/MySquad';
+
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-const players = [
-  { name: 'HexZor', role: 'IGL', region: 'India', experience: '3+ Years', initials: 'HZ', color: 'bg-purple-100 text-purple-700' },
-  { name: 'NovaAru', role: 'Assaulter', region: 'India', experience: '2+ Years', initials: 'NA', color: 'bg-blue-100 text-blue-700' },
-  { name: 'RexOG', role: 'Support', region: 'India', experience: '4+ Years', initials: 'RX', color: 'bg-orange-100 text-orange-700' },
-  { name: 'K1netic', role: 'Sniper', region: 'India', experience: '3+ Years', initials: 'K1', color: 'bg-green-100 text-green-700' },
-];
-
-const squads = [
-  { name: 'Vortex Esports', tag: 'VTX', region: 'India', level: 'Competitive', roster: '4/4', status: 'Looking for Players' },
-  { name: 'Regal Five', tag: 'RF', region: 'India', level: 'Semi-Pro', roster: '3/4', status: '1 Player Needed' },
-  { name: 'NightHawks', tag: 'NH', region: 'India', level: 'Competitive', roster: '4/4', status: 'Complete' },
-  { name: 'Team Aegis', tag: 'TFA', region: 'India', level: 'Amateur', roster: '2/4', status: 'Looking for Players' },
-];
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const scrims = [
   { name: 'SquadUp Weekly Scrim', type: 'BGMI SCRIM', teams: '64 Teams', map: 'Erangel + Miramar', date: '26 January', time: '6:00 PM', status: 'Registration Open' },
   { name: 'Weekend Practice Room', type: 'PRACTICE', teams: '32 Teams', map: 'Miramar', date: '28 January', time: '7:00 PM', status: 'Coming Soon' },
+];
+
+const roleOptions = [
+  'Assaulter',
+  'Support',
+  'Sniper',
+  'IGL',
+  'Fragger',
+];
+
+const gameOptions = [
+  { label: 'All Games', value: '' },
+  { label: 'BGMI', value: 'BGMI' },
+  { label: 'Free Fire', value: 'FREE_FIRE' },
+  { label: 'COD Mobile', value: 'COD_MOBILE' },
+];
+
+const modeOptions = [
+  { label: 'All Modes', value: '' },
+  { label: 'Solo', value: 'Solo' },
+  { label: 'Duo', value: 'Duo' },
+  { label: 'Squad', value: 'Squad' },
 ];
 
 function Dashboard() {
@@ -51,6 +66,38 @@ function Dashboard() {
   const [activeTab, setActiveTab] = useState('Dashboard');
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState('');
+
+  const [players, setPlayers] = useState([]);
+  const [loadingPlayers, setLoadingPlayers] = useState(false);
+  const [playersError, setPlayersError] = useState('');
+
+  const [squadList, setSquadList] = useState([]);
+  const [loadingSquads, setLoadingSquads] = useState(false);
+  const [squadsError, setSquadsError] = useState('');
+  const [totalSquads, setTotalSquads] = useState(0);
+  const [squadRefresh, setSquadRefresh] = useState(0);
+  const [squadGameFilter, setSquadGameFilter] = useState('');
+  const [squadRegionFilter, setSquadRegionFilter] = useState('');
+  const [squadStatusFilter, setSquadStatusFilter] = useState('OPEN');
+  const [squadPage, setSquadPage] = useState(1);
+  const [squadPagination, setSquadPagination] = useState({ totalPages: 1, currentPage: 1 });
+  const [expandedSquadId, setExpandedSquadId] = useState(null);
+  const [joiningSquadId, setJoiningSquadId] = useState(null);
+  const [joinRequestFeedback, setJoinRequestFeedback] = useState({});
+
+  const [selectedGame, setSelectedGame] = useState('');
+  const [selectedRole, setSelectedRole] = useState('');
+  const [selectedRegion, setSelectedRegion] = useState('');
+  const [selectedMode, setSelectedMode] = useState('');
+
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({
+    totalPlayers: 0,
+    totalPages: 1,
+    currentPage: 1,
+  });
 
   function handleLogout() {
     localStorage.removeItem('squadup_token');
@@ -67,13 +114,210 @@ function Dashboard() {
     { name: 'Profile', icon: UserCircle },
   ];
 
-  const filteredPlayers = players.filter((player) =>
-    `${player.name} ${player.role} ${player.region}`.toLowerCase().includes(search.toLowerCase())
-  );
+  // Fetch real player profiles from MongoDB
+  useEffect(() => {
+    const fetchPlayers = async () => {
+      try {
+        setLoadingPlayers(true);
+        setPlayersError('');
 
-  const filteredSquads = squads.filter((squad) =>
-    `${squad.name} ${squad.level} ${squad.region}`.toLowerCase().includes(search.toLowerCase())
-  );
+        const params = new URLSearchParams();
+
+        if (search.trim()) params.set('search', search.trim());
+        if (selectedGame) params.set('game', selectedGame);
+        if (selectedRole) params.set('role', selectedRole);
+        if (selectedRegion.trim()) params.set('region', selectedRegion.trim());
+        if (selectedMode) params.set('preferredMode', selectedMode);
+
+        params.set('page', String(page));
+        params.set('limit', '12');
+
+        const response = await fetch(
+          `${API_BASE_URL}/player-profile?${params.toString()}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Unable to fetch players.');
+        }
+
+        setPlayers(data.players || []);
+
+        setPagination(
+          data.pagination || {
+            totalPlayers: 0,
+            totalPages: 1,
+            currentPage: 1,
+          }
+        );
+      } catch (error) {
+        console.error('Player fetch error:', error);
+        setPlayersError(error.message || 'Something went wrong.');
+        setPlayers([]);
+      } finally {
+        setLoadingPlayers(false);
+      }
+    };
+
+    const timeout = setTimeout(fetchPlayers, 300);
+
+    return () => clearTimeout(timeout);
+  }, [search, selectedGame, selectedRole, selectedRegion, selectedMode, page]);
+
+  // Fetch real squads from MongoDB for the dashboard discovery section
+  useEffect(() => {
+    if (activeTab !== 'Dashboard') return;
+
+    const fetchSquads = async () => {
+      try {
+        setLoadingSquads(true);
+        setSquadsError('');
+
+        const params = new URLSearchParams();
+        params.set('status', 'OPEN');
+        params.set('page', '1');
+        params.set('limit', '4');
+
+        if (search.trim()) {
+          params.set('search', search.trim());
+        }
+
+        const response = await fetch(
+          `${API_BASE_URL}/squads?${params.toString()}`
+        );
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || 'Unable to fetch squads.');
+        }
+
+        setSquadList(data.squads || []);
+        setTotalSquads(data.pagination?.totalSquads ?? (data.squads || []).length);
+      } catch (error) {
+        console.error('Squad fetch error:', error);
+        setSquadsError(error.message || 'Something went wrong while loading squads.');
+        setSquadList([]);
+        setTotalSquads(0);
+      } finally {
+        setLoadingSquads(false);
+      }
+    };
+
+    const timeout = setTimeout(fetchSquads, 300);
+    return () => clearTimeout(timeout);
+  }, [activeTab, search, squadRefresh]);
+
+  // Fetch paginated squads for the Find Squads discovery page
+  useEffect(() => {
+    if (activeTab !== 'Find Squads') return;
+
+    const fetchFindSquads = async () => {
+      try {
+        setLoadingSquads(true);
+        setSquadsError('');
+
+        const params = new URLSearchParams();
+        if (search.trim()) params.set('search', search.trim());
+        if (squadGameFilter) params.set('game', squadGameFilter);
+        if (squadRegionFilter.trim()) params.set('region', squadRegionFilter.trim());
+        if (squadStatusFilter) params.set('status', squadStatusFilter);
+        params.set('page', String(squadPage));
+        params.set('limit', '9');
+
+        const response = await fetch(`${API_BASE_URL}/squads?${params.toString()}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || 'Unable to fetch squads.');
+
+        setSquadList(data.squads || []);
+        setTotalSquads(data.pagination?.totalSquads ?? (data.squads || []).length);
+        setSquadPagination(data.pagination || { totalPages: 1, currentPage: 1 });
+      } catch (error) {
+        console.error('Find Squads fetch error:', error);
+        setSquadsError(error.message || 'Something went wrong while loading squads.');
+        setSquadList([]);
+        setTotalSquads(0);
+      } finally {
+        setLoadingSquads(false);
+      }
+    };
+
+    const timeout = setTimeout(fetchFindSquads, 250);
+    return () => clearTimeout(timeout);
+  }, [activeTab, search, squadGameFilter, squadRegionFilter, squadStatusFilter, squadPage, squadRefresh]);
+
+  function resetSquadFilters() {
+    setSearch('');
+    setSquadGameFilter('');
+    setSquadRegionFilter('');
+    setSquadStatusFilter('OPEN');
+    setSquadPage(1);
+    setExpandedSquadId(null);
+  }
+
+  async function handleJoinSquad(squadId) {
+    const token = localStorage.getItem('squadup_token');
+
+    if (!token) {
+      setJoinRequestFeedback((previous) => ({
+        ...previous,
+        [squadId]: { type: 'error', message: 'Please log in again to send a join request.' },
+      }));
+      return;
+    }
+
+    try {
+      setJoiningSquadId(squadId);
+      setJoinRequestFeedback((previous) => ({ ...previous, [squadId]: null }));
+
+      const response = await fetch(`${API_BASE_URL}/squads/${squadId}/join-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ message: '' }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Unable to send join request.');
+      }
+
+      setJoinRequestFeedback((previous) => ({
+        ...previous,
+        [squadId]: { type: 'success', message: data.message || 'Join request sent successfully.' },
+      }));
+    } catch (error) {
+      setJoinRequestFeedback((previous) => ({
+        ...previous,
+        [squadId]: { type: 'error', message: error.message || 'Unable to send join request.' },
+      }));
+    } finally {
+      setJoiningSquadId(null);
+    }
+  }
+
+  function resetFilters() {
+    setSearch('');
+    setSelectedGame('');
+    setSelectedRole('');
+    setSelectedRegion('');
+    setSelectedMode('');
+    setPage(1);
+  }
+
+  function changeTab(tab) {
+    setMobileMenu(false);
+
+    if (tab === 'Profile') {
+      navigate('/profile');
+      return;
+    }
+
+    setActiveTab(tab);
+  }
 
   return (
     <div className="min-h-screen bg-[#171616] text-[#F8F5EF]">
@@ -86,9 +330,11 @@ function Dashboard() {
       )}
 
       {/* SIDEBAR */}
-      <aside className={`fixed left-0 top-0 z-50 flex h-dvh w-[245px] flex-col overflow-hidden border-r border-white/10 bg-[#111111] transition-transform duration-300 ${mobileMenu ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
-
-        {/* SIDEBAR HEADER */}
+      <aside
+        className={`fixed left-0 top-0 z-50 flex h-dvh w-[245px] flex-col overflow-hidden border-r border-white/10 bg-[#111111] transition-transform duration-300 ${
+          mobileMenu ? 'translate-x-0' : '-translate-x-full'
+        } lg:translate-x-0`}
+      >
         <div className="flex h-[82px] shrink-0 items-center justify-between border-b border-white/10 px-7">
           <div className="flex items-center gap-2">
             <div className="rounded-lg bg-purple-600 p-2">
@@ -99,12 +345,15 @@ function Dashboard() {
             </span>
           </div>
 
-          <button className="lg:hidden" onClick={() => setMobileMenu(false)} aria-label="Close menu">
+          <button
+            className="lg:hidden"
+            onClick={() => setMobileMenu(false)}
+            aria-label="Close menu"
+          >
             <X size={22} />
           </button>
         </div>
 
-        {/* SCROLLABLE SIDEBAR CONTENT: only this area scrolls */}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="px-4 py-7">
             <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[2px] text-gray-500">
@@ -119,17 +368,12 @@ function Dashboard() {
                 return (
                   <button
                     key={item.name}
-                    onClick={() => {
-                      setMobileMenu(false);
-
-                      if (item.name === 'Profile') {
-                        navigate('/profile');
-                        return;
-                      }
-
-                      setActiveTab(item.name);
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${active ? 'bg-purple-600/20 text-purple-300 ring-1 ring-purple-500/30' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}
+                    onClick={() => changeTab(item.name)}
+                    className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                      active
+                        ? 'bg-purple-600/20 text-purple-300 ring-1 ring-purple-500/30'
+                        : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                    }`}
                   >
                     <Icon size={19} />
                     {item.name}
@@ -139,22 +383,19 @@ function Dashboard() {
             </nav>
           </div>
 
-          {/* HOST SCRIM CARD */}
           <div className="mx-5 mb-5 rounded-2xl border border-purple-400/20 bg-gradient-to-br from-[#241735] to-[#17151C] p-5">
             <div className="mb-3 inline-flex rounded-xl bg-purple-500/20 p-2 text-purple-300">
               <Crown size={22} />
             </div>
 
             <h3 className="text-base font-bold">Host a Scrim</h3>
+
             <p className="mt-2 text-xs leading-5 text-gray-400">
               Create and manage custom BGMI scrims for your community.
             </p>
 
             <button
-              onClick={() => {
-                setActiveTab('Scrims');
-                setMobileMenu(false);
-              }}
+              onClick={() => changeTab('Scrims')}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-purple-500 py-2.5 text-xs font-bold text-white transition hover:bg-purple-400"
             >
               Create Scrim <ArrowRight size={14} />
@@ -162,7 +403,6 @@ function Dashboard() {
           </div>
         </div>
 
-        {/* FIXED BOTTOM AREA: Logout stays visible */}
         <div className="shrink-0 border-t border-white/10 bg-[#111111] px-5 pb-4 pt-4">
           <button
             onClick={handleLogout}
@@ -183,9 +423,11 @@ function Dashboard() {
 
         {/* TOPBAR */}
         <header className="sticky top-0 z-30 flex h-[82px] items-center justify-between border-b border-white/10 bg-[#171616]/95 px-5 backdrop-blur-xl md:px-8">
-
           <div className="flex items-center gap-4">
-            <button className="text-gray-300 lg:hidden" onClick={() => setMobileMenu(true)}>
+            <button
+              className="text-gray-300 lg:hidden"
+              onClick={() => setMobileMenu(true)}
+            >
               <Menu size={24} />
             </button>
 
@@ -199,10 +441,16 @@ function Dashboard() {
 
           <div className="flex items-center gap-3 md:gap-5">
             <div className="relative hidden md:block">
-              <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+              <Search
+                size={17}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
+              />
               <input
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search players, squads..."
                 className="w-64 rounded-full border border-white/10 bg-white/5 py-2.5 pl-11 pr-4 text-xs outline-none focus:border-purple-400"
               />
@@ -227,248 +475,648 @@ function Dashboard() {
 
           {/* MOBILE SEARCH */}
           <div className="relative md:hidden">
-            <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+            <Search
+              size={17}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
+            />
             <input
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
               placeholder="Search players, squads..."
               className="w-full rounded-xl border border-white/10 bg-white/5 py-3 pl-11 pr-4 text-sm outline-none focus:border-purple-400"
             />
           </div>
 
-          {/* HERO */}
-          <section className="relative min-h-[300px] overflow-hidden rounded-[26px] border border-white/10 bg-gradient-to-r from-[#28202F] via-[#211C26] to-[#171616] p-7 md:p-10">
-            <div className="absolute -right-10 -top-20 h-80 w-80 rounded-full bg-purple-600/20 blur-[90px]" />
+          {activeTab === 'Dashboard' && (
+            <>
+              {/* HERO */}
+              <section className="relative min-h-[300px] overflow-hidden rounded-[26px] border border-white/10 bg-gradient-to-r from-[#28202F] via-[#211C26] to-[#171616] p-7 md:p-10">
+                <div className="absolute -right-10 -top-20 h-80 w-80 rounded-full bg-purple-600/20 blur-[90px]" />
 
-            <div className="absolute right-0 top-0 hidden h-full w-[48%] items-center justify-center md:flex">
-              <div className="absolute right-10 top-8 h-64 w-64 rounded-full border border-purple-400/20" />
-              <div className="absolute right-20 top-16 h-48 w-48 rounded-full border border-purple-400/20" />
-              <div className="relative flex h-60 w-60 items-center justify-center rounded-full bg-gradient-to-br from-purple-500/30 to-transparent">
-                <div className="text-purple-200">
-                  <Gamepad2 size={110} strokeWidth={1} />
-                </div>
-              </div>
-            </div>
-
-            <div className="relative z-10 max-w-xl">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-400/30 bg-purple-500/10 px-4 py-2 text-[10px] font-bold tracking-[1.5px] text-purple-300">
-                <Target size={13} />
-                BGMI TEAM FINDER & SCRIM PLATFORM
-              </div>
-
-              <h2 className="text-4xl font-black leading-[1.12] tracking-tight md:text-5xl">
-                Build Your
-                <span className="block text-purple-400">Perfect Squad.</span>
-              </h2>
-
-              <p className="mt-4 max-w-md text-sm leading-6 text-gray-300">
-                Discover skilled BGMI players, join competitive squads
-                and register for scrims — all in one place.
-              </p>
-
-              <div className="mt-7 flex flex-wrap gap-3">
-                <button
-                  onClick={() => setActiveTab('Find Players')}
-                  className="flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-purple-500"
-                >
-                  <UserRoundSearch size={17} />
-                  Find Players
-                  <ArrowRight size={16} />
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('Find Squads')}
-                  className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
-                >
-                  <Users size={17} />
-                  Find Squads
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* STATS */}
-          <section className="grid grid-cols-2 gap-3 rounded-2xl bg-[#F2EDE4] p-5 text-[#201B26] md:grid-cols-4 md:p-6">
-            <Stat icon={<Users />} value="--" label="Active Players" />
-            <Stat icon={<Shield />} value="--" label="Active Squads" />
-            <Stat icon={<CalendarDays />} value="--" label="Scrims Hosted" />
-            <Stat icon={<Trophy />} value="--" label="Matches Played" />
-          </section>
-
-          {/* PLAYERS AND SQUADS */}
-          <section className="grid gap-6 xl:grid-cols-2">
-
-            {/* PLAYERS */}
-            <div>
-              <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <UserRoundSearch className="text-purple-400" size={22} />
-                  <h2 className="text-xl font-bold">Discover Players</h2>
-                </div>
-                <button onClick={() => setActiveTab('Find Players')} className="flex items-center gap-1 text-xs font-semibold text-purple-400">
-                  View All <ArrowRight size={14} />
-                </button>
-              </div>
-
-              <div className="overflow-hidden rounded-2xl bg-[#F2EDE4] p-4 text-[#201B26] md:p-5">
-                <div className="mb-4 flex flex-wrap gap-2">
-                  {['Role', 'Region', 'Experience', 'Playstyle'].map((filter) => (
-                    <button key={filter} className="rounded-lg border border-[#D5CEC3] px-3 py-2 text-xs font-semibold text-[#403947] hover:border-purple-400">
-                      {filter} <ChevronDown size={12} className="ml-1 inline" />
-                    </button>
-                  ))}
-                </div>
-
-                <div className="divide-y divide-[#DED8CE]">
-                  {filteredPlayers.map((player) => (
-                    <div key={player.name} className="flex items-center justify-between gap-3 py-4">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xs font-black ${player.color}`}>
-                          {player.initials}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold">
-                            {player.name}
-                            <CheckCircle2 size={13} className="ml-1 inline text-purple-600" />
-                          </p>
-                          <p className="mt-1 text-[10px] text-[#756D77]">{player.role} · {player.region}</p>
-                        </div>
-                      </div>
-
-                      <div className="hidden items-center gap-2 lg:flex">
-                        <span className="rounded-md bg-purple-100 px-2 py-1 text-[10px] font-bold text-purple-700">{player.role}</span>
-                        <span className="rounded-md bg-[#E4DED4] px-2 py-1 text-[10px] text-[#514A54]">{player.experience}</span>
-                      </div>
-
-                      <button onClick={() => setActiveTab('Find Players')} className="shrink-0 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold transition hover:border-purple-500 hover:text-purple-700">
-                        Connect
-                      </button>
-                    </div>
-                  ))}
-
-                  {filteredPlayers.length === 0 && (
-                    <p className="py-8 text-center text-sm text-gray-500">No matching players found.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* SQUADS */}
-            <div>
-              <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Users className="text-purple-400" size={22} />
-                  <h2 className="text-xl font-bold">Discover Squads</h2>
-                </div>
-                <button onClick={() => setActiveTab('Find Squads')} className="flex items-center gap-1 text-xs font-semibold text-purple-400">
-                  View All <ArrowRight size={14} />
-                </button>
-              </div>
-
-              <div className="overflow-hidden rounded-2xl bg-[#F2EDE4] p-4 text-[#201B26] md:p-5">
-                <div className="mb-4 flex flex-wrap gap-2">
-                  {['Region', 'Experience', 'Playstyle'].map((filter) => (
-                    <button key={filter} className="rounded-lg border border-[#D5CEC3] px-3 py-2 text-xs font-semibold text-[#403947] hover:border-purple-400">
-                      {filter} <ChevronDown size={12} className="ml-1 inline" />
-                    </button>
-                  ))}
-                </div>
-
-                <div className="divide-y divide-[#DED8CE]">
-                  {filteredSquads.map((squad) => (
-                    <div key={squad.name} className="flex items-center justify-between gap-3 py-4">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#29232E] text-xs font-black text-purple-300">
-                          {squad.tag}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold">{squad.name}</p>
-                          <p className="mt-1 text-[10px] text-[#756D77]">
-                            {squad.region} · {squad.level} · {squad.roster}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="hidden lg:block">
-                        <span className={`rounded-md px-2 py-1 text-[10px] font-bold ${squad.status === 'Complete' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>
-                          {squad.status}
-                        </span>
-                      </div>
-
-                      <button onClick={() => setActiveTab('Find Squads')} className="shrink-0 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold transition hover:border-purple-500 hover:text-purple-700">
-                        View Squad
-                      </button>
-                    </div>
-                  ))}
-
-                  {filteredSquads.length === 0 && (
-                    <p className="py-8 text-center text-sm text-gray-500">No matching squads found.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* FEATURED SCRIMS */}
-          <section>
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Trophy size={22} className="text-purple-400" />
-                <h2 className="text-xl font-bold">Featured Scrims</h2>
-              </div>
-              <button onClick={() => setActiveTab('Scrims')} className="flex items-center gap-1 text-xs font-semibold text-purple-400">
-                View All <ArrowRight size={14} />
-              </button>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              {scrims.map((scrim) => (
-                <div key={scrim.name} className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-purple-300">{scrim.type}</span>
-                      <h3 className="mt-3 text-lg font-bold">{scrim.name}</h3>
-                    </div>
-                    <div className="rounded-xl bg-purple-500/10 p-3 text-purple-300">
-                      <Swords size={22} />
+                <div className="absolute right-0 top-0 hidden h-full w-[48%] items-center justify-center md:flex">
+                  <div className="absolute right-10 top-8 h-64 w-64 rounded-full border border-purple-400/20" />
+                  <div className="absolute right-20 top-16 h-48 w-48 rounded-full border border-purple-400/20" />
+                  <div className="relative flex h-60 w-60 items-center justify-center rounded-full bg-gradient-to-br from-purple-500/30 to-transparent">
+                    <div className="text-purple-200">
+                      <Gamepad2 size={110} strokeWidth={1} />
                     </div>
                   </div>
+                </div>
 
-                  <div className="mt-5 grid grid-cols-2 gap-3 text-xs text-gray-400">
-                    <p className="flex items-center gap-2"><Users size={14} /> {scrim.teams}</p>
-                    <p className="flex items-center gap-2"><MapPin size={14} /> {scrim.map}</p>
-                    <p className="flex items-center gap-2"><CalendarDays size={14} /> {scrim.date}</p>
-                    <p className="flex items-center gap-2"><Clock size={14} /> {scrim.time}</p>
+                <div className="relative z-10 max-w-xl">
+                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-400/30 bg-purple-500/10 px-4 py-2 text-[10px] font-bold tracking-[1.5px] text-purple-300">
+                    <Target size={13} />
+                    BGMI TEAM FINDER & SCRIM PLATFORM
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
-                    <span className="text-xs font-semibold text-green-400">{scrim.status}</span>
-                    <button onClick={() => setActiveTab('Scrims')} className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500">
-                      View Scrim <ArrowRight size={13} />
+                  <h2 className="text-4xl font-black leading-[1.12] tracking-tight md:text-5xl">
+                    Build Your
+                    <span className="block text-purple-400">Perfect Squad.</span>
+                  </h2>
+
+                  <p className="mt-4 max-w-md text-sm leading-6 text-gray-300">
+                    Discover skilled BGMI players, join competitive squads
+                    and register for scrims — all in one place.
+                  </p>
+
+                  <div className="mt-7 flex flex-wrap gap-3">
+                    <button
+                      onClick={() => changeTab('Find Players')}
+                      className="flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-purple-500"
+                    >
+                      <UserRoundSearch size={17} />
+                      Find Players
+                      <ArrowRight size={16} />
+                    </button>
+
+                    <button
+                      onClick={() => changeTab('Find Squads')}
+                      className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+                    >
+                      <Users size={17} />
+                      Find Squads
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          </section>
+              </section>
+
+              {/* STATS */}
+              <section className="grid grid-cols-2 gap-3 rounded-2xl bg-[#F2EDE4] p-5 text-[#201B26] md:grid-cols-4 md:p-6">
+                <Stat icon={<Users />} value={String(pagination.totalPlayers)} label="Registered Players" />
+                <Stat icon={<Shield />} value={String(totalSquads)} label="Open Squads" />
+                <Stat icon={<CalendarDays />} value="--" label="Scrims Hosted" />
+                <Stat icon={<Trophy />} value="--" label="Matches Played" />
+              </section>
+
+              {/* DISCOVER PLAYERS AND SQUADS */}
+              <section className="grid gap-6 xl:grid-cols-2">
+
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <UserRoundSearch className="text-purple-400" size={22} />
+                      <h2 className="text-xl font-bold">Discover Players</h2>
+                    </div>
+                    <button
+                      onClick={() => changeTab('Find Players')}
+                      className="flex items-center gap-1 text-xs font-semibold text-purple-400"
+                    >
+                      View All <ArrowRight size={14} />
+                    </button>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl bg-[#F2EDE4] p-4 text-[#201B26] md:p-5">
+                    {loadingPlayers ? (
+                      <p className="py-8 text-center text-sm text-gray-500">Loading players...</p>
+                    ) : playersError ? (
+                      <p className="py-8 text-center text-sm text-red-600">{playersError}</p>
+                    ) : players.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-gray-500">No player profiles found yet.</p>
+                    ) : (
+                      <div className="divide-y divide-[#DED8CE]">
+                        {players.slice(0, 4).map((player) => (
+                          <PlayerRow
+                            key={player._id}
+                            player={player}
+                            onView={() => setSelectedPlayer(player)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Users className="text-purple-400" size={22} />
+                      <h2 className="text-xl font-bold">Discover Squads</h2>
+                    </div>
+                    <button
+                      onClick={() => changeTab('Find Squads')}
+                      className="flex items-center gap-1 text-xs font-semibold text-purple-400"
+                    >
+                      View All <ArrowRight size={14} />
+                    </button>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl bg-[#F2EDE4] p-4 text-[#201B26] md:p-5">
+                    {loadingSquads ? (
+                      <p className="py-8 text-center text-sm text-gray-500">Loading squads...</p>
+                    ) : squadsError ? (
+                      <div className="py-8 text-center">
+                        <p className="text-sm text-red-600">{squadsError}</p>
+                        <button
+                          onClick={() => setSquadRefresh((current) => current + 1)}
+                          className="mt-3 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : squadList.length === 0 ? (
+                      <p className="py-8 text-center text-sm text-gray-500">
+                        No open squads found yet.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#DED8CE]">
+                        {squadList.map((squad) => {
+                          const squadName = squad.squadName || 'Unnamed Squad';
+                          const initials = squadName
+                            .split(' ')
+                            .filter(Boolean)
+                            .map((word) => word[0])
+                            .join('')
+                            .slice(0, 3)
+                            .toUpperCase();
+                          const memberCount = squad.members?.length || 0;
+
+                          return (
+                            <div key={squad._id} className="flex items-center justify-between gap-3 py-4">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#29232E] text-xs font-black text-purple-300">
+                                  {initials || 'SQ'}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-bold">{squadName}</p>
+                                  <p className="mt-1 text-[10px] text-[#756D77]">
+                                    {squad.region || 'Region not specified'} · {squad.game} · {memberCount}/4
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                onClick={() => changeTab('Find Squads')}
+                                className="shrink-0 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold"
+                              >
+                                View Squad
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* FEATURED SCRIMS */}
+              <ScrimSection scrims={scrims} onView={() => changeTab('Scrims')} />
+            </>
+          )}
+
+          {/* FIND PLAYERS PAGE */}
+          {activeTab === 'Find Players' && (
+            <section>
+              <div className="mb-7">
+                <h2 className="text-2xl font-black md:text-3xl">Find Your Teammates</h2>
+                <p className="mt-2 text-sm text-gray-400">
+                  Discover players and build your perfect squad.
+                </p>
+              </div>
+
+              {/* FILTERS */}
+              <div className="mb-6 rounded-2xl border border-white/10 bg-[#242127] p-4 md:p-5">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <select
+                    value={selectedGame}
+                    onChange={(event) => {
+                      setSelectedGame(event.target.value);
+                      setPage(1);
+                    }}
+                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                  >
+                    {gameOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={selectedRole}
+                    onChange={(event) => {
+                      setSelectedRole(event.target.value);
+                      setPage(1);
+                    }}
+                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                  >
+                    <option value="">All Roles</option>
+                    {roleOptions.map((role) => (
+                      <option key={role} value={role}>{role}</option>
+                    ))}
+                  </select>
+
+                  <input
+                    value={selectedRegion}
+                    onChange={(event) => {
+                      setSelectedRegion(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Enter region"
+                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                  />
+
+                  <select
+                    value={selectedMode}
+                    onChange={(event) => {
+                      setSelectedMode(event.target.value);
+                      setPage(1);
+                    }}
+                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                  >
+                    {modeOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-gray-400">
+                    {pagination.totalPlayers} players found
+                  </p>
+
+                  <button
+                    onClick={resetFilters}
+                    className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-gray-300 hover:border-purple-400 hover:text-white"
+                  >
+                    <RefreshCw size={13} />
+                    Reset Filters
+                  </button>
+                </div>
+              </div>
+
+              {/* PLAYER RESULTS */}
+              {loadingPlayers ? (
+                <div className="rounded-2xl border border-white/10 bg-[#242127] py-16 text-center">
+                  <RefreshCw className="mx-auto animate-spin text-purple-400" size={30} />
+                  <p className="mt-4 text-sm text-gray-400">Finding players...</p>
+                </div>
+              ) : playersError ? (
+                <div className="rounded-2xl border border-red-500/20 bg-red-500/5 py-12 text-center">
+                  <p className="text-sm text-red-400">{playersError}</p>
+                  <button
+                    onClick={() => setPage((previous) => previous)}
+                    className="mt-4 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : players.length === 0 ? (
+                <div className="rounded-2xl border border-white/10 bg-[#242127] py-16 text-center">
+                  <Users className="mx-auto text-gray-500" size={38} />
+                  <h3 className="mt-4 text-lg font-bold">No Players Found</h3>
+                  <p className="mt-2 text-sm text-gray-400">
+                    Try changing your search or filters.
+                  </p>
+                  <button
+                    onClick={resetFilters}
+                    className="mt-5 rounded-xl bg-purple-600 px-5 py-2.5 text-xs font-bold"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {players.map((player) => (
+                      <PlayerCard
+                        key={player._id}
+                        player={player}
+                        onView={() => setSelectedPlayer(player)}
+                      />
+                    ))}
+                  </div>
+
+                  {/* PAGINATION */}
+                  <div className="mt-7 flex items-center justify-center gap-4">
+                    <button
+                      disabled={page <= 1}
+                      onClick={() => setPage((previous) => previous - 1)}
+                      className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+
+                    <span className="text-sm text-gray-400">
+                      Page {pagination.currentPage || page} of {pagination.totalPages || 1}
+                    </span>
+
+                    <button
+                      disabled={page >= pagination.totalPages}
+                      onClick={() => setPage((previous) => previous + 1)}
+                      className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {activeTab === 'Find Squads' && (
+            <FindSquads
+              squadList={squadList}
+              loadingSquads={loadingSquads}
+              squadsError={squadsError}
+              totalSquads={totalSquads}
+              squadPagination={squadPagination}
+              squadPage={squadPage}
+              setSquadPage={setSquadPage}
+              squadRefresh={squadRefresh}
+              setSquadRefresh={setSquadRefresh}
+              squadGameFilter={squadGameFilter}
+              setSquadGameFilter={setSquadGameFilter}
+              squadRegionFilter={squadRegionFilter}
+              setSquadRegionFilter={setSquadRegionFilter}
+              squadStatusFilter={squadStatusFilter}
+              setSquadStatusFilter={setSquadStatusFilter}
+              resetSquadFilters={resetSquadFilters}
+              expandedSquadId={expandedSquadId}
+              setExpandedSquadId={setExpandedSquadId}
+              handleJoinSquad={handleJoinSquad}
+              joiningSquadId={joiningSquadId}
+              joinRequestFeedback={joinRequestFeedback}
+            />
+          )}
+
+          {activeTab === 'Scrims' && (
+            <ScrimSection scrims={scrims} onView={() => {}} />
+          )}
+
+          {activeTab === 'My Squad' && <MySquad />}
 
           <footer className="border-t border-white/10 py-6 text-center text-xs text-gray-600">
             © 2026 SquadUp. Built for the competitive gaming community.
           </footer>
         </div>
       </main>
+
+      {/* PUBLIC PLAYER PROFILE MODAL */}
+      {selectedPlayer && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setSelectedPlayer(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#242127] p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-2xl font-black">{selectedPlayer.displayName}</h2>
+                <p className="mt-1 text-sm text-purple-300">
+                  {selectedPlayer.region || 'Region not specified'}
+                </p>
+              </div>
+
+              <button
+                onClick={() => setSelectedPlayer(null)}
+                className="rounded-lg p-2 text-gray-400 hover:bg-white/10 hover:text-white"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p className="mt-5 text-sm leading-6 text-gray-300">
+              {selectedPlayer.bio || 'No bio added yet.'}
+            </p>
+
+            <div className="mt-6">
+              <h3 className="mb-3 font-bold">Gaming Details</h3>
+
+              {selectedPlayer.games?.length ? (
+                <div className="space-y-3">
+                  {selectedPlayer.games.map((game, index) => (
+                    <div
+                      key={`${game.game}-${index}`}
+                      className="rounded-xl border border-white/10 bg-white/5 p-4"
+                    >
+                      <p className="font-bold text-purple-300">{game.game}</p>
+                      <p className="mt-2 text-sm text-gray-300">
+                        IGN: {game.inGameName}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-400">
+                        Role: {game.role || 'Not specified'}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-400">
+                        Mode: {game.preferredMode || 'Not specified'}
+                      </p>
+                      <p className="mt-1 text-sm text-gray-400">
+                        Experience: {game.experienceYears ?? 0} years
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-400">No gaming details added.</p>
+              )}
+            </div>
+
+            {selectedPlayer.languages?.length > 0 && (
+              <p className="mt-5 text-sm text-gray-400">
+                Languages: {selectedPlayer.languages.join(', ')}
+              </p>
+            )}
+
+            <button
+              onClick={() => setSelectedPlayer(null)}
+              className="mt-6 w-full rounded-xl bg-purple-600 py-3 text-sm font-bold hover:bg-purple-500"
+            >
+              Close Profile
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
+
+// PLAYER CARD
+function PlayerCard({ player, onView }) {
+  const game = player.games?.[0];
+
+  const initials = (player.displayName || 'P')
+    .split(' ')
+    .map((word) => word[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50">
+      <div className="flex items-center gap-3">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-purple-500/20 text-sm font-black text-purple-300">
+          {initials}
+        </div>
+
+        <div className="min-w-0">
+          <h3 className="truncate font-bold">{player.displayName}</h3>
+          <p className="mt-1 text-xs text-gray-400">
+            {player.region || 'Region not specified'}
+          </p>
+        </div>
+
+        <CheckCircle2 className="ml-auto shrink-0 text-purple-400" size={18} />
+      </div>
+
+      <p className="mt-4 line-clamp-2 min-h-10 text-xs leading-5 text-gray-400">
+        {player.bio || 'This player has not added a bio yet.'}
+      </p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {game?.game && (
+          <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-300">
+            {game.game}
+          </span>
+        )}
+
+        {game?.role && (
+          <span className="rounded-md bg-white/10 px-2 py-1 text-[10px] font-semibold text-gray-300">
+            {game.role}
+          </span>
+        )}
+
+        {game?.preferredMode && (
+          <span className="rounded-md bg-white/10 px-2 py-1 text-[10px] font-semibold text-gray-300">
+            {game.preferredMode}
+          </span>
+        )}
+      </div>
+
+      {game?.inGameName && (
+        <p className="mt-4 text-xs text-gray-400">
+          IGN: <span className="font-semibold text-white">{game.inGameName}</span>
+        </p>
+      )}
+
+      <button
+        onClick={onView}
+        className="mt-5 w-full rounded-xl bg-purple-600 py-3 text-xs font-bold text-white transition hover:bg-purple-500"
+      >
+        View Public Profile
+      </button>
+    </div>
+  );
+}
+
+
+// PLAYER ROW
+function PlayerRow({ player, onView }) {
+  const game = player.games?.[0];
+
+  return (
+    <div className="flex items-center justify-between gap-3 py-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-100 text-xs font-black text-purple-700">
+          {(player.displayName || 'P').slice(0, 2).toUpperCase()}
+        </div>
+
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold">
+            {player.displayName}
+            <CheckCircle2 size={13} className="ml-1 inline text-purple-600" />
+          </p>
+          <p className="mt-1 text-[10px] text-[#756D77]">
+            {game?.role || 'Player'} · {player.region || 'Region not specified'}
+          </p>
+        </div>
+      </div>
+
+      <button
+        onClick={onView}
+        className="shrink-0 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold transition hover:border-purple-500 hover:text-purple-700"
+      >
+        View
+      </button>
+    </div>
+  );
+}
+
+
+// STATS
 function Stat({ icon, value, label }) {
   return (
     <div className="flex items-center gap-3 border-b border-[#DAD2C6] py-3 last:border-0 md:border-b-0 md:border-r md:px-4 md:py-2 md:last:border-0">
       <div className="text-purple-700">{icon}</div>
       <div>
         <p className="text-xl font-black md:text-2xl">{value}</p>
-        <p className="mt-1 text-[10px] font-medium text-[#756D77] md:text-xs">{label}</p>
+        <p className="mt-1 text-[10px] font-medium text-[#756D77] md:text-xs">
+          {label}
+        </p>
       </div>
+    </div>
+  );
+}
+
+
+// SCRIMS
+function ScrimSection({ scrims, onView }) {
+  return (
+    <section>
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Trophy size={22} className="text-purple-400" />
+          <h2 className="text-xl font-bold">Featured Scrims</h2>
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {scrims.map((scrim) => (
+          <div
+            key={scrim.name}
+            className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-purple-300">
+                  {scrim.type}
+                </span>
+                <h3 className="mt-3 text-lg font-bold">{scrim.name}</h3>
+              </div>
+
+              <div className="rounded-xl bg-purple-500/10 p-3 text-purple-300">
+                <Swords size={22} />
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 text-xs text-gray-400">
+              <p className="flex items-center gap-2"><Users size={14} /> {scrim.teams}</p>
+              <p className="flex items-center gap-2"><MapPin size={14} /> {scrim.map}</p>
+              <p className="flex items-center gap-2"><CalendarDays size={14} /> {scrim.date}</p>
+              <p className="flex items-center gap-2"><Clock size={14} /> {scrim.time}</p>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
+              <span className="text-xs font-semibold text-green-400">{scrim.status}</span>
+              <button
+                onClick={onView}
+                className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500"
+              >
+                View Scrim <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+
+// PLACEHOLDER
+function Placeholder({ title, description }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#242127] px-5 py-16 text-center">
+      <Gamepad2 className="mx-auto text-purple-400" size={40} />
+      <h2 className="mt-4 text-2xl font-bold">{title}</h2>
+      <p className="mt-2 text-sm text-gray-400">{description}</p>
     </div>
   );
 }
