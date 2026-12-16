@@ -14,6 +14,7 @@ import {
   Crown,
   Trash2,
   Star,
+  LogOut,
 } from 'lucide-react';
 
 const API_BASE_URL =
@@ -53,6 +54,7 @@ function MySquad() {
   const [busyMemberId, setBusyMemberId] = useState(null);
   const [busyIGLId, setBusyIGLId] = useState(null);
   const [deletingSquadId, setDeletingSquadId] = useState(null);
+  const [leavingSquadId, setLeavingSquadId] = useState(null);
   const [savingSquad, setSavingSquad] = useState(false);
   const [editingSquadId, setEditingSquadId] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -339,6 +341,59 @@ function MySquad() {
       setError(err.message || 'Unable to remove this member.');
     } finally {
       setBusyMemberId(null);
+    }
+  }
+
+  async function leaveSquad(squad) {
+    const token = getToken();
+    const squadId = squad?._id;
+
+    if (!token) {
+      setError('Your login session is missing. Please log in again.');
+      return;
+    }
+
+    if (!squadId) {
+      setError('Could not identify this squad. Refresh and try again.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Leave "${squad.squadName}"? You will no longer be a member of this squad.`
+    );
+
+    if (!confirmed) return;
+
+    setLeavingSquadId(squadId);
+    setError('');
+    setFeedback('');
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/squads/${squadId}/leave`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Could not leave this squad.');
+      }
+
+      setSquads((previous) => previous.filter((item) => item._id !== squadId));
+      setRequestsBySquad((previous) => {
+        const updated = { ...previous };
+        delete updated[squadId];
+        return updated;
+      });
+
+      setFeedback(data.message || `You left ${squad.squadName} successfully.`);
+    } catch (err) {
+      setError(err.message || 'Unable to leave this squad.');
+    } finally {
+      setLeavingSquadId(null);
     }
   }
 
@@ -656,6 +711,24 @@ function MySquad() {
                       </div>
                     )}
                 </div>
+
+                {!isOwner && (
+                  <div className="flex shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => leaveSquad(squad)}
+                      disabled={leavingSquadId === squad._id}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm font-semibold text-amber-300 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {leavingSquadId === squad._id ? (
+                        <LoaderCircle size={15} className="animate-spin" />
+                      ) : (
+                        <LogOut size={15} />
+                      )}
+                      {leavingSquadId === squad._id ? 'Leaving...' : 'Leave Squad'}
+                    </button>
+                  </div>
+                )}
 
                 {isOwner && !isEditing && (
                   <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
