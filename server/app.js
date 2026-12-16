@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const authRoutes = require('./routes/authRoutes');
 const playerProfileRoutes = require('./routes/playerProfileRoutes');
 const squadRoutes = require('./routes/squadRoutes');
+const scrimRoutes = require('./routes/scrimRoutes');
 
 const {
   notFound,
@@ -19,6 +20,7 @@ const requiredMiddleware = {
   authRoutes,
   playerProfileRoutes,
   squadRoutes,
+  scrimRoutes,
   notFound,
   errorHandler
 };
@@ -70,6 +72,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/player-profile', playerProfileRoutes);
 app.use('/api/squads', squadRoutes);
+app.use('/api/scrims', scrimRoutes);
 
 // 404 and error handling
 app.use(notFound);

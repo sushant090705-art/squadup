@@ -26,17 +26,13 @@ import {
 
 import FindSquads from '../components/squads/FindSquads';
 import MySquad from '../components/squads/MySquad';
+import { getScrims, createScrim } from '../services/scrimServices';
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
-
-const scrims = [
-  { name: 'SquadUp Weekly Scrim', type: 'BGMI SCRIM', teams: '64 Teams', map: 'Erangel + Miramar', date: '26 January', time: '6:00 PM', status: 'Registration Open' },
-  { name: 'Weekend Practice Room', type: 'PRACTICE', teams: '32 Teams', map: 'Miramar', date: '28 January', time: '7:00 PM', status: 'Coming Soon' },
-];
 
 const roleOptions = [
   'Assaulter',
@@ -66,6 +62,14 @@ function Dashboard() {
   const [activeTab, setActiveTab] = useState('Dashboard');
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState('');
+
+  const [scrims, setScrims] = useState([]);
+  const [loadingScrims, setLoadingScrims] = useState(false);
+  const [scrimsError, setScrimsError] = useState('');
+  const [scrimRefresh, setScrimRefresh] = useState(0);
+  const [creatingScrim, setCreatingScrim] = useState(false);
+  const [createScrimError, setCreateScrimError] = useState('');
+  const [createScrimSuccess, setCreateScrimSuccess] = useState('');
 
   const [players, setPlayers] = useState([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
@@ -164,6 +168,63 @@ function Dashboard() {
 
     return () => clearTimeout(timeout);
   }, [search, selectedGame, selectedRole, selectedRegion, selectedMode, page]);
+
+  async function handleCreateScrim(scrimData) {
+    const token = localStorage.getItem('squadup_token');
+
+    if (!token) {
+      throw new Error('Your session has expired. Please log in again.');
+    }
+
+    setCreatingScrim(true);
+    setCreateScrimError('');
+    setCreateScrimSuccess('');
+
+    try {
+      const response = await createScrim(scrimData, token);
+      setCreateScrimSuccess(response.message || 'Scrim published successfully.');
+      setScrimRefresh((current) => current + 1);
+      return response;
+    } catch (error) {
+      setCreateScrimError(error.message || 'Unable to publish scrim.');
+      throw error;
+    } finally {
+      setCreatingScrim(false);
+    }
+  }
+
+  // Fetch real scrims from MongoDB
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchScrims = async () => {
+      try {
+        setLoadingScrims(true);
+        setScrimsError('');
+
+        const data = await getScrims({ page: 1, limit: 20 });
+        const scrimList = Array.isArray(data.scrims) ? data.scrims : [];
+
+        if (isMounted) {
+          setScrims(scrimList);
+        }
+      } catch (error) {
+        console.error('Scrim fetch error:', error);
+        if (isMounted) {
+          setScrimsError(error.message || 'Unable to load scrims.');
+          setScrims([]);
+        }
+      } finally {
+        if (isMounted) setLoadingScrims(false);
+      }
+    };
+
+    fetchScrims();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [scrimRefresh]);
 
   // Fetch real squads from MongoDB for the dashboard discovery section
   useEffect(() => {
@@ -663,7 +724,17 @@ function Dashboard() {
               </section>
 
               {/* FEATURED SCRIMS */}
-              <ScrimSection scrims={scrims} onView={() => changeTab('Scrims')} />
+              <ScrimSection
+                scrims={scrims}
+                loading={loadingScrims}
+                error={scrimsError}
+                onRetry={() => setScrimRefresh((current) => current + 1)}
+                onView={() => changeTab('Scrims')}
+                onCreateScrim={handleCreateScrim}
+                creatingScrim={creatingScrim}
+                createScrimError={createScrimError}
+                createScrimSuccess={createScrimSuccess}
+              />
             </>
           )}
 
@@ -846,7 +917,17 @@ function Dashboard() {
           )}
 
           {activeTab === 'Scrims' && (
-            <ScrimSection scrims={scrims} onView={() => {}} />
+            <ScrimSection
+              scrims={scrims}
+              loading={loadingScrims}
+              error={scrimsError}
+              onRetry={() => setScrimRefresh((current) => current + 1)}
+              onView={() => {}}
+              onCreateScrim={handleCreateScrim}
+              creatingScrim={creatingScrim}
+              createScrimError={createScrimError}
+              createScrimSuccess={createScrimSuccess}
+            />
           )}
 
           {activeTab === 'My Squad' && <MySquad />}
@@ -1057,7 +1138,103 @@ function Stat({ icon, value, label }) {
 
 
 // SCRIMS
-function ScrimSection({ scrims, onView }) {
+function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, creatingScrim, createScrimError, createScrimSuccess }) {
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [formSuccess, setFormSuccess] = useState('');
+  const [form, setForm] = useState({
+    title: '', description: '', game: 'BGMI', mode: 'SQUAD', map: 'Erangel', region: 'India',
+    registrationOpensAt: '', registrationClosesAt: '', startsAt: ''
+  });
+
+  const slotLimits = { SOLO: 100, DUO: 50, SQUAD: 16 };
+
+  const updateForm = (event) => {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  };
+
+  const submitScrim = async (event) => {
+    event.preventDefault();
+    setFormError('');
+    setFormSuccess('');
+
+    const opensAt = new Date(form.registrationOpensAt);
+    const closesAt = new Date(form.registrationClosesAt);
+    const startsAt = new Date(form.startsAt);
+
+    if (!form.title.trim()) return setFormError('Scrim title is required.');
+    if ([opensAt, closesAt, startsAt].some((date) => Number.isNaN(date.getTime()))) {
+      return setFormError('Please select valid registration and scrim dates.');
+    }
+    if (opensAt >= closesAt || closesAt >= startsAt) {
+      return setFormError('Registration must open first, close next, and the scrim must start after registration closes.');
+    }
+
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      game: form.game,
+      mode: form.mode,
+      map: form.map.trim(),
+      region: form.region.trim(),
+      registrationOpensAt: opensAt.toISOString(),
+      registrationClosesAt: closesAt.toISOString(),
+      startsAt: startsAt.toISOString(),
+      maxSlots: slotLimits[form.mode]
+    };
+
+    try {
+      await onCreateScrim(payload);
+      setFormSuccess('Scrim created successfully.');
+      setForm({ title: '', description: '', game: 'BGMI', mode: 'SQUAD', map: 'Erangel', region: 'India', registrationOpensAt: '', registrationClosesAt: '', startsAt: '' });
+      setShowCreateForm(false);
+    } catch (error) {
+      setFormError(error.message || 'Could not create scrim.');
+    }
+  };
+
+  const formatDate = (dateValue) => {
+    if (!dateValue) return 'Date not set';
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) return 'Date not set';
+    return date.toLocaleDateString([], {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
+
+  const formatTime = (dateValue) => {
+    if (!dateValue) return 'Time not set';
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) return 'Time not set';
+    return date.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const statusLabel = (status) => {
+    const labels = {
+      DRAFT: 'Draft',
+      SCHEDULED: 'Scheduled',
+      REGISTRATION_OPEN: 'Registration Open',
+      REGISTRATION_CLOSED: 'Registration Closed',
+      IN_PROGRESS: 'In Progress',
+      COMPLETED: 'Completed',
+      CANCELLED: 'Cancelled',
+    };
+    return labels[status] || status || 'Status unavailable';
+  };
+
+  const statusColor = (status) => {
+    if (status === 'REGISTRATION_OPEN') return 'text-green-400';
+    if (status === 'CANCELLED') return 'text-red-400';
+    if (status === 'COMPLETED') return 'text-gray-400';
+    return 'text-yellow-300';
+  };
+
   return (
     <section>
       <div className="mb-4 flex items-center justify-between">
@@ -1065,50 +1242,147 @@ function ScrimSection({ scrims, onView }) {
           <Trophy size={22} className="text-purple-400" />
           <h2 className="text-xl font-bold">Featured Scrims</h2>
         </div>
+        <button
+          type="button"
+          onClick={() => { setShowCreateForm((value) => !value); setFormError(''); setFormSuccess(''); }}
+          className="rounded-xl bg-purple-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-purple-500"
+        >
+          {showCreateForm ? 'Close Form' : '+ Create Scrim'}
+        </button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {scrims.map((scrim) => (
-          <div
-            key={scrim.name}
-            className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-purple-300">
-                  {scrim.type}
-                </span>
-                <h3 className="mt-3 text-lg font-bold">{scrim.name}</h3>
-              </div>
-
-              <div className="rounded-xl bg-purple-500/10 p-3 text-purple-300">
-                <Swords size={22} />
-              </div>
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3 text-xs text-gray-400">
-              <p className="flex items-center gap-2"><Users size={14} /> {scrim.teams}</p>
-              <p className="flex items-center gap-2"><MapPin size={14} /> {scrim.map}</p>
-              <p className="flex items-center gap-2"><CalendarDays size={14} /> {scrim.date}</p>
-              <p className="flex items-center gap-2"><Clock size={14} /> {scrim.time}</p>
-            </div>
-
-            <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
-              <span className="text-xs font-semibold text-green-400">{scrim.status}</span>
-              <button
-                onClick={onView}
-                className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500"
-              >
-                View Scrim <ArrowRight size={13} />
-              </button>
-            </div>
+      {showCreateForm && (
+        <form onSubmit={submitScrim} className="mb-6 rounded-2xl border border-purple-400/20 bg-[#242127] p-5 md:p-6">
+          <div className="mb-5">
+            <h3 className="text-lg font-bold">Publish a New Scrim</h3>
+            <p className="mt-1 text-xs text-gray-400">Create a free community scrim. No entry fees or prize pools.</p>
           </div>
-        ))}
-      </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="text-xs font-semibold text-gray-300">Scrim Title
+              <input name="title" value={form.title} onChange={updateForm} required maxLength={100} placeholder="e.g. SquadUp Weekend Scrim" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Game
+              <select name="game" value={form.game} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
+                <option value="BGMI">BGMI</option><option value="FREE_FIRE">Free Fire</option><option value="COD_MOBILE">COD Mobile</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Mode
+              <select name="mode" value={form.mode} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
+                <option value="SOLO">Solo — 100 slots</option><option value="DUO">Duo — 50 teams</option><option value="SQUAD">Squad — 16 teams</option>
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Map
+              <input name="map" value={form.map} onChange={updateForm} required placeholder="Erangel" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Region
+              <input name="region" value={form.region} onChange={updateForm} placeholder="India / Asia" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Registration Opens
+              <input type="datetime-local" name="registrationOpensAt" value={form.registrationOpensAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Registration Closes
+              <input type="datetime-local" name="registrationClosesAt" value={form.registrationClosesAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Scrim Starts At
+              <input type="datetime-local" name="startsAt" value={form.startsAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+            </label>
+          </div>
+
+          <label className="mt-4 block text-xs font-semibold text-gray-300">Description (optional)
+            <textarea name="description" value={form.description} onChange={updateForm} rows={3} maxLength={1000} placeholder="Rules, match format, and other details..." className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+          </label>
+
+          <p className="mt-3 text-xs text-gray-500">Maximum capacity: <span className="font-bold text-purple-300">{slotLimits[form.mode]} {form.mode === 'SOLO' ? 'players' : 'team registrations'}</span>. Capacity is set automatically based on mode.</p>
+          {(formError || createScrimError) && <p className="mt-3 text-sm text-red-400">{formError || createScrimError}</p>}
+          {formSuccess && <p className="mt-3 text-sm text-green-400">{formSuccess}</p>}
+          {createScrimSuccess && <p className="mt-2 text-xs text-green-400">{createScrimSuccess}</p>}
+
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="submit" disabled={creatingScrim} className="rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-60">
+              {creatingScrim ? 'Publishing...' : 'Publish Scrim'}
+            </button>
+            <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300 hover:bg-white/5">Cancel</button>
+          </div>
+        </form>
+      )}
+
+      {loading ? (
+        <div className="rounded-2xl border border-white/10 bg-[#242127] py-12 text-center">
+          <RefreshCw className="mx-auto animate-spin text-purple-400" size={28} />
+          <p className="mt-3 text-sm text-gray-400">Loading scrims...</p>
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl border border-red-500/20 bg-red-500/5 py-10 text-center">
+          <p className="text-sm text-red-400">{error}</p>
+          <button
+            onClick={onRetry}
+            className="mt-4 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500"
+          >
+            Try Again
+          </button>
+        </div>
+      ) : scrims.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-[#242127] py-12 text-center">
+          <Trophy className="mx-auto text-gray-500" size={30} />
+          <p className="mt-3 text-sm text-gray-400">No scrims have been published yet.</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {scrims.map((scrim) => (
+            <div
+              key={scrim._id}
+              className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-purple-300">
+                    {scrim.game} {scrim.mode}
+                  </span>
+                  <h3 className="mt-3 text-lg font-bold">{scrim.title}</h3>
+                  <p className="mt-1 text-xs text-gray-400">
+                    {scrim.region || 'Region not specified'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl bg-purple-500/10 p-3 text-purple-300">
+                  <Swords size={22} />
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-3 text-xs text-gray-400">
+                <p className="flex items-center gap-2">
+                  <Users size={14} /> {scrim.confirmedSlots || 0}/{scrim.maxSlots} Slots
+                </p>
+                <p className="flex items-center gap-2">
+                  <MapPin size={14} /> {scrim.map || 'Map not specified'}
+                </p>
+                <p className="flex items-center gap-2">
+                  <CalendarDays size={14} /> {formatDate(scrim.startsAt)}
+                </p>
+                <p className="flex items-center gap-2">
+                  <Clock size={14} /> {formatTime(scrim.startsAt)}
+                </p>
+              </div>
+
+              <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
+                <span className={`text-xs font-semibold ${statusColor(scrim.status)}`}>
+                  {statusLabel(scrim.status)}
+                </span>
+                <button
+                  onClick={onView}
+                  className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500"
+                >
+                  View Scrim <ArrowRight size={13} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
-
 
 // PLACEHOLDER
 function Placeholder({ title, description }) {

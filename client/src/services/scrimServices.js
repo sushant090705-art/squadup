@@ -1,0 +1,91 @@
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+
+// Common Scrim API request handler
+async function scrimRequest(endpoint, options = {}, token = null) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...options.headers,
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || 'Scrim request failed. Please try again.'
+    );
+  }
+
+  return data;
+}
+
+// Get all scrims with optional filters
+export async function getScrims(filters = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      query.append(key, value);
+    }
+  });
+
+  const queryString = query.toString();
+
+  return scrimRequest(
+    `/scrims${queryString ? `?${queryString}` : ''}`
+  );
+}
+
+// Get single scrim details
+export async function getScrimById(scrimId) {
+  return scrimRequest(`/scrims/${scrimId}`);
+}
+
+// Create a scrim
+export async function createScrim(scrimData, token) {
+  return scrimRequest(
+    '/scrims',
+    {
+      method: 'POST',
+      body: JSON.stringify(scrimData),
+    },
+    token
+  );
+}
+
+// Register for a scrim
+export async function registerForScrim(scrimId, registrationData, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}/register`,
+    {
+      method: 'POST',
+      body: JSON.stringify(registrationData),
+    },
+    token
+  );
+}
+
+// Cancel a scrim registration
+export async function cancelScrimRegistration(
+  scrimId,
+  registrationId,
+  token
+) {
+  return scrimRequest(
+    `/scrims/${scrimId}/registrations/${registrationId}`,
+    {
+      method: 'DELETE',
+    },
+    token
+  );
+}
