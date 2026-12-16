@@ -63,6 +63,18 @@ export async function createScrim(scrimData, token) {
   );
 }
 
+// Update an existing scrim
+export async function updateScrim(scrimId, scrimData, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(scrimData),
+    },
+    token
+  );
+}
+
 // Register for a scrim
 export async function registerForScrim(scrimId, registrationData, token) {
   return scrimRequest(

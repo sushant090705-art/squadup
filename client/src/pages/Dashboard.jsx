@@ -26,7 +26,7 @@ import {
 
 import FindSquads from '../components/squads/FindSquads';
 import MySquad from '../components/squads/MySquad';
-import { getScrims, createScrim } from '../services/scrimServices';
+import { getScrims, createScrim, registerForScrim, updateScrim } from '../services/scrimServices';
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -70,6 +70,19 @@ function Dashboard() {
   const [creatingScrim, setCreatingScrim] = useState(false);
   const [createScrimError, setCreateScrimError] = useState('');
   const [createScrimSuccess, setCreateScrimSuccess] = useState('');
+  const [selectedScrim, setSelectedScrim] = useState(null);
+  const [scrimJoinBusy, setScrimJoinBusy] = useState(false);
+  const [scrimJoinError, setScrimJoinError] = useState('');
+  const [scrimJoinSuccess, setScrimJoinSuccess] = useState('');
+  const [scrimPartnerId, setScrimPartnerId] = useState('');
+  const [scrimSquads, setScrimSquads] = useState([]);
+  const [selectedScrimSquadId, setSelectedScrimSquadId] = useState('');
+  const [scrimJoinOptionsLoading, setScrimJoinOptionsLoading] = useState(false);
+  const [showEditScrim, setShowEditScrim] = useState(false);
+  const [editingScrim, setEditingScrim] = useState(false);
+  const [editScrimError, setEditScrimError] = useState('');
+  const [editScrimSuccess, setEditScrimSuccess] = useState('');
+  const [editScrimForm, setEditScrimForm] = useState({ title: '', description: '', map: '', region: '', startsAt: '', registrationOpensAt: '', registrationClosesAt: '' });
 
   const [players, setPlayers] = useState([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
@@ -192,6 +205,141 @@ function Dashboard() {
       setCreatingScrim(false);
     }
   }
+
+  function openScrimDetails(scrim) {
+    setSelectedScrim(scrim);
+    setScrimJoinError('');
+    setScrimJoinSuccess('');
+    setScrimPartnerId('');
+    setSelectedScrimSquadId('');
+  }
+
+  function toLocalDateTimeInput(value) {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 16);
+  }
+
+  function openEditScrim() {
+    if (!selectedScrim) return;
+    setEditScrimError('');
+    setEditScrimSuccess('');
+    setEditScrimForm({
+      title: selectedScrim.title || '',
+      description: selectedScrim.description || '',
+      map: selectedScrim.map || '',
+      region: selectedScrim.region || '',
+      startsAt: toLocalDateTimeInput(selectedScrim.startsAt),
+      registrationOpensAt: toLocalDateTimeInput(selectedScrim.registrationOpensAt),
+      registrationClosesAt: toLocalDateTimeInput(selectedScrim.registrationClosesAt),
+    });
+    setShowEditScrim(true);
+  }
+
+  async function handleUpdateScrim(event) {
+    event.preventDefault();
+    if (!selectedScrim?._id) return;
+    const token = localStorage.getItem('squadup_token');
+    if (!token) { setEditScrimError('Your session has expired. Please log in again.'); return; }
+    const opensAt = new Date(editScrimForm.registrationOpensAt);
+    const closesAt = new Date(editScrimForm.registrationClosesAt);
+    const startsAt = new Date(editScrimForm.startsAt);
+    if (!(opensAt < closesAt && closesAt < startsAt)) {
+      setEditScrimError('Date order must be: registration opens, registration closes, then scrim starts.');
+      return;
+    }
+    try {
+      setEditingScrim(true);
+      setEditScrimError('');
+      setEditScrimSuccess('');
+      const payload = { ...editScrimForm, startsAt: startsAt.toISOString(), registrationOpensAt: opensAt.toISOString(), registrationClosesAt: closesAt.toISOString() };
+      const response = await updateScrim(selectedScrim._id, payload, token);
+      const updated = response.scrim || response.data?.scrim || response.data || { ...selectedScrim, ...payload };
+      setSelectedScrim(updated);
+      setScrims((current) => current.map((item) => item._id === selectedScrim._id ? { ...item, ...updated } : item));
+      setEditScrimSuccess(response.message || 'Scrim updated successfully.');
+      setShowEditScrim(false);
+      setScrimRefresh((current) => current + 1);
+    } catch (error) {
+      setEditScrimError(error.message || 'Unable to update scrim.');
+    } finally {
+      setEditingScrim(false);
+    }
+  }
+
+  async function handleJoinScrim() {
+    if (!selectedScrim?._id) return;
+    const token = localStorage.getItem('squadup_token');
+    if (!token) {
+      setScrimJoinError('Your session has expired. Please log in again.');
+      return;
+    }
+
+    let payload = {};
+    if (selectedScrim.mode === 'DUO') {
+      let currentUser = {};
+      try { currentUser = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { currentUser = {}; }
+      const currentUserId = currentUser._id || currentUser.id;
+      if (!currentUserId || !scrimPartnerId) {
+        setScrimJoinError('Select a teammate before registering for this Duo scrim.');
+        return;
+      }
+      payload = { entryType: 'DUO', playerIds: [currentUserId, scrimPartnerId] };
+    } else if (selectedScrim.mode === 'SQUAD') {
+      if (!selectedScrimSquadId) {
+        setScrimJoinError('Select one of your eligible squads first.');
+        return;
+      }
+      payload = { entryType: 'SQUAD', squadId: selectedScrimSquadId };
+    }
+
+    try {
+      setScrimJoinBusy(true);
+      setScrimJoinError('');
+      setScrimJoinSuccess('');
+      const result = await registerForScrim(selectedScrim._id, payload, token);
+      setScrimJoinSuccess(result.message || `Registration ${result.registration?.status?.toLowerCase() || 'submitted'} successfully.`);
+      setScrimRefresh((value) => value + 1);
+    } catch (error) {
+      setScrimJoinError(error.message || 'Unable to register for this scrim.');
+    } finally {
+      setScrimJoinBusy(false);
+    }
+  }
+
+  // Load Duo teammate profiles or owned squads when a scrim detail is opened.
+  useEffect(() => {
+    if (!selectedScrim) return;
+    let active = true;
+    const loadJoinOptions = async () => {
+      if (selectedScrim.mode !== 'DUO' && selectedScrim.mode !== 'SQUAD') return;
+      try {
+        setScrimJoinOptionsLoading(true);
+        const token = localStorage.getItem('squadup_token');
+        if (selectedScrim.mode === 'DUO') {
+          const response = await fetch(`${API_BASE_URL}/player-profile?game=${encodeURIComponent(selectedScrim.game)}&page=1&limit=100`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || 'Unable to load teammate profiles.');
+          if (active) setPlayers(data.players || []);
+        } else {
+          const response = await fetch(`${API_BASE_URL}/squads/my-squads`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || 'Unable to load your squads.');
+          if (active) setScrimSquads(data.squads || []);
+        }
+      } catch (error) {
+        if (active) setScrimJoinError(error.message || 'Unable to load registration options.');
+      } finally {
+        if (active) setScrimJoinOptionsLoading(false);
+      }
+    };
+    loadJoinOptions();
+    return () => { active = false; };
+  }, [selectedScrim]);
 
   // Fetch real scrims from MongoDB
   useEffect(() => {
@@ -729,7 +877,7 @@ function Dashboard() {
                 loading={loadingScrims}
                 error={scrimsError}
                 onRetry={() => setScrimRefresh((current) => current + 1)}
-                onView={() => changeTab('Scrims')}
+                onView={openScrimDetails}
                 onCreateScrim={handleCreateScrim}
                 creatingScrim={creatingScrim}
                 createScrimError={createScrimError}
@@ -922,7 +1070,7 @@ function Dashboard() {
               loading={loadingScrims}
               error={scrimsError}
               onRetry={() => setScrimRefresh((current) => current + 1)}
-              onView={() => {}}
+              onView={openScrimDetails}
               onCreateScrim={handleCreateScrim}
               creatingScrim={creatingScrim}
               createScrimError={createScrimError}
@@ -937,6 +1085,96 @@ function Dashboard() {
           </footer>
         </div>
       </main>
+
+      {/* SCRIM DETAILS AND REGISTRATION MODAL */}
+      {selectedScrim && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4" onClick={() => setSelectedScrim(null)}>
+          <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#242127] p-6" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-300">{selectedScrim.game} · {selectedScrim.mode}</span>
+                <h2 className="mt-3 text-2xl font-black">{selectedScrim.title}</h2>
+                <p className="mt-1 text-sm text-gray-400">{selectedScrim.region || 'Region not specified'} · {selectedScrim.map || 'Map not specified'}</p>
+              </div>
+              <button onClick={() => setSelectedScrim(null)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
+            </div>
+            {selectedScrim.description && <p className="mt-4 text-sm leading-6 text-gray-300">{selectedScrim.description}</p>}
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white/5 p-4 text-xs text-gray-300">
+              <p>Starts: <span className="text-white">{new Date(selectedScrim.startsAt).toLocaleString()}</span></p>
+              <p>Slots: <span className="text-white">{selectedScrim.confirmedSlots || 0}/{selectedScrim.maxSlots}</span></p>
+              <p>Registration opens: <span className="text-white">{new Date(selectedScrim.registrationOpensAt).toLocaleString()}</span></p>
+              <p>Registration closes: <span className="text-white">{new Date(selectedScrim.registrationClosesAt).toLocaleString()}</span></p>
+            </div>
+            {selectedScrim.mode === 'DUO' && (
+              <label className="mt-5 block text-xs font-semibold text-gray-300">Choose teammate
+                <select value={scrimPartnerId} onChange={(event) => setScrimPartnerId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white">
+                  <option value="">Select a player</option>
+                  {players.map((player) => {
+                    const userId = typeof player.user === 'string' ? player.user : player.user?._id;
+                    let me = {};
+                    try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
+                    if (!userId || userId === (me._id || me.id)) return null;
+                    return <option key={userId} value={userId}>{player.displayName || player.user?.username || 'Player'}</option>;
+                  })}
+                </select>
+              </label>
+            )}
+            {selectedScrim.mode === 'SQUAD' && (
+              <label className="mt-5 block text-xs font-semibold text-gray-300">Choose your squad
+                <select value={selectedScrimSquadId} onChange={(event) => setSelectedScrimSquadId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white">
+                  <option value="">Select an eligible squad</option>
+                  {scrimSquads.filter((squad) => { let me = {}; try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; } const ownerId = typeof squad.owner === 'string' ? squad.owner : squad.owner?._id; return squad.game === selectedScrim.game && ownerId === (me._id || me.id) && (squad.members?.length || 0) === 4; }).map((squad) => <option key={squad._id} value={squad._id}>{squad.squadName || 'Squad'} · 4/4</option>)}
+                </select>
+              </label>
+            )}
+            {scrimJoinOptionsLoading && <p className="mt-3 text-xs text-gray-400">Loading registration options...</p>}
+            {selectedScrim.mode === 'SQUAD' && !scrimJoinOptionsLoading && scrimSquads.filter((squad) => { let me = {}; try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; } const ownerId = typeof squad.owner === 'string' ? squad.owner : squad.owner?._id; return squad.game === selectedScrim.game && ownerId === (me._id || me.id) && (squad.members?.length || 0) === 4; }).length === 0 && <p className="mt-3 text-xs text-yellow-300">No full squad for this game found in your account. Create or complete a squad you own first.</p>}
+            {scrimJoinError && <p className="mt-4 text-sm text-red-400">{scrimJoinError}</p>}
+            {scrimJoinSuccess && <p className="mt-4 text-sm text-green-400">{scrimJoinSuccess}</p>}
+            <div className="mt-6 flex flex-wrap gap-3">
+              {(() => {
+                let me = {};
+                try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
+                const creatorId = typeof selectedScrim.createdBy === 'string' ? selectedScrim.createdBy : selectedScrim.createdBy?._id;
+                const currentUserId = me._id || me.id;
+                const canEdit = Boolean(creatorId && currentUserId && creatorId.toString() === currentUserId.toString()) && !['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(selectedScrim.status);
+                return canEdit ? <button onClick={openEditScrim} className="rounded-xl border border-purple-400/40 px-5 py-3 text-sm font-bold text-purple-200 hover:bg-purple-500/10">Edit Scrim</button> : null;
+              })()}
+              <button onClick={handleJoinScrim} disabled={scrimJoinBusy || scrimJoinOptionsLoading || selectedScrim.status !== 'REGISTRATION_OPEN'} className="flex-1 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50">{scrimJoinBusy ? 'Registering...' : 'Join Scrim'}</button>
+              <button onClick={() => setSelectedScrim(null)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300">Close</button>
+            </div>
+            {selectedScrim.status !== 'REGISTRATION_OPEN' && <p className="mt-3 text-xs text-yellow-300">Registration is not currently open for this scrim.</p>}
+          </div>
+        </div>
+      )}
+
+      {/* EDIT SCRIM MODAL */}
+      {showEditScrim && selectedScrim && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-black/85 p-4" onClick={() => !editingScrim && setShowEditScrim(false)}>
+          <form onSubmit={handleUpdateScrim} onClick={(event) => event.stopPropagation()} className="my-6 w-full max-w-2xl rounded-2xl border border-purple-400/20 bg-[#242127] p-6">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <div><h2 className="text-xl font-black">Edit Scrim</h2><p className="mt-1 text-xs text-gray-400">Update the details of your scrim.</p></div>
+              <button type="button" disabled={editingScrim} onClick={() => setShowEditScrim(false)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="text-xs font-semibold text-gray-300">Scrim Title<input required maxLength={100} value={editScrimForm.title} onChange={(e) => setEditScrimForm((v) => ({ ...v, title: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Map<input required value={editScrimForm.map} onChange={(e) => setEditScrimForm((v) => ({ ...v, map: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Region<input value={editScrimForm.region} onChange={(e) => setEditScrimForm((v) => ({ ...v, region: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Scrim Starts At<input type="datetime-local" required value={editScrimForm.startsAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, startsAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+              <label className="text-xs font-semibold text-gray-300">Registration Opens<input type="datetime-local" required value={editScrimForm.registrationOpensAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationOpensAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+              <label className="text-xs font-semibold text-gray-300">Registration Closes<input type="datetime-local" required value={editScrimForm.registrationClosesAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationClosesAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+            </div>
+            <label className="mt-4 block text-xs font-semibold text-gray-300">Description<textarea rows={4} maxLength={1000} value={editScrimForm.description} onChange={(e) => setEditScrimForm((v) => ({ ...v, description: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+            <p className="mt-3 text-[11px] text-gray-500">Game, mode and slot capacity cannot be changed after creation.</p>
+            {editScrimError && <p className="mt-3 text-sm text-red-400">{editScrimError}</p>}
+            {editScrimSuccess && <p className="mt-3 text-sm text-green-400">{editScrimSuccess}</p>}
+            <div className="mt-5 flex flex-wrap gap-3">
+              <button type="submit" disabled={editingScrim} className="rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-60">{editingScrim ? 'Saving...' : 'Save Changes'}</button>
+              <button type="button" disabled={editingScrim} onClick={() => setShowEditScrim(false)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300">Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* PUBLIC PLAYER PROFILE MODAL */}
       {selectedPlayer && (
@@ -1370,7 +1608,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, 
                   {statusLabel(scrim.status)}
                 </span>
                 <button
-                  onClick={onView}
+                  onClick={() => onView(scrim)}
                   className="flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500"
                 >
                   View Scrim <ArrowRight size={13} />

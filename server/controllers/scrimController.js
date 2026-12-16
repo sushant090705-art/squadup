@@ -33,11 +33,8 @@ const createScrim = async (req, res) => {
       });
     }
 
-    const allowedGames = [
-      'BGMI',
-      'FREE_FIRE',
-      'COD_MOBILE'
-    ];
+    const allowedGames = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
+    const allowedModes = ['SOLO', 'DUO', 'SQUAD'];
 
     if (!allowedGames.includes(game)) {
       return res.status(400).json({
@@ -45,8 +42,6 @@ const createScrim = async (req, res) => {
         message: 'Invalid game selected.'
       });
     }
-
-    const allowedModes = ['SOLO', 'DUO', 'SQUAD'];
 
     if (!allowedModes.includes(mode)) {
       return res.status(400).json({
@@ -93,7 +88,7 @@ const createScrim = async (req, res) => {
 
     const scrim = await Scrim.create({
       createdBy: req.user._id,
-      title,
+      title: title.trim(),
       description,
       game,
       mode,
@@ -144,12 +139,7 @@ const getAllScrims = async (req, res) => {
       limit = 10
     } = req.query;
 
-    const allowedGames = [
-      'BGMI',
-      'FREE_FIRE',
-      'COD_MOBILE'
-    ];
-
+    const allowedGames = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
     const allowedModes = ['SOLO', 'DUO', 'SQUAD'];
 
     const allowedStatuses = [
@@ -317,8 +307,135 @@ const getScrimById = async (req, res) => {
 };
 
 
+// @desc    Update an existing scrim
+// @route   PATCH /api/scrims/:id
+// @access  Private - Creator only
+const updateScrim = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid scrim ID.'
+      });
+    }
+
+    const scrim = await Scrim.findById(id);
+
+    if (!scrim) {
+      return res.status(404).json({
+        success: false,
+        message: 'Scrim not found.'
+      });
+    }
+
+    if (scrim.createdBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the creator can edit this scrim.'
+      });
+    }
+
+    if (
+      ['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(scrim.status)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'This scrim can no longer be edited.'
+      });
+    }
+
+    const allowedFields = [
+      'title',
+      'description',
+      'map',
+      'region',
+      'startsAt',
+      'registrationOpensAt',
+      'registrationClosesAt'
+    ];
+
+    for (const field of allowedFields) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        scrim[field] = req.body[field];
+      }
+    }
+
+    if (typeof scrim.title !== 'string' || !scrim.title.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Scrim title is required.'
+      });
+    }
+
+    const startDate = new Date(scrim.startsAt);
+    const openingDate = new Date(scrim.registrationOpensAt);
+    const closingDate = new Date(scrim.registrationClosesAt);
+
+    if (
+      isNaN(startDate.getTime()) ||
+      isNaN(openingDate.getTime()) ||
+      isNaN(closingDate.getTime())
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide valid dates.'
+      });
+    }
+
+    if (openingDate >= closingDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Registration closing time must be after opening time.'
+      });
+    }
+
+    if (closingDate > startDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Registration must close before the scrim starts.'
+      });
+    }
+
+    if (openingDate >= startDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Registration must open before the scrim starts.'
+      });
+    }
+
+    scrim.title = scrim.title.trim();
+
+    await scrim.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Scrim updated successfully.',
+      scrim
+    });
+
+  } catch (error) {
+    console.error('Update Scrim Error:', error);
+
+    if (error instanceof mongoose.Error.ValidationError) {
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while updating scrim.'
+    });
+  }
+};
+
+
 module.exports = {
   createScrim,
   getAllScrims,
-  getScrimById
+  getScrimById,
+  updateScrim
 };

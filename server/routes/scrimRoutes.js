@@ -5,7 +5,8 @@ const router = express.Router();
 const {
   createScrim,
   getAllScrims,
-  getScrimById
+  getScrimById,
+  updateScrim
 } = require('../controllers/scrimController');
 
 const {
@@ -21,6 +22,9 @@ router.get('/:id', getScrimById);
 
 // Private routes
 router.post('/', protect, createScrim);
+
+// Update a scrim (creator only)
+router.patch('/:id', protect, updateScrim);
 
 // Register for a scrim
 router.post('/:id/register', protect, registerForScrim);
