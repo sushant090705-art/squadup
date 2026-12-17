@@ -1,0 +1,409 @@
+
+import { useEffect, useMemo, useState } from 'react';
+
+import {
+  assignScrimRegistrationSlot,
+  getScrimRoomCredentials,
+  setScrimRoomCredentials
+} from '../../services/scrimServices';
+
+function getCurrentUserId() {
+  try {
+    const user = JSON.parse(
+      localStorage.getItem('squadup_user') || '{}'
+    );
+
+    return String(user._id || user.id || '');
+  } catch {
+    return '';
+  }
+}
+
+function getPlayerNames(registration) {
+  if (registration.squad?.squadName) {
+    return registration.squad.squadName;
+  }
+
+  if (registration.teamName) {
+    return registration.teamName;
+  }
+
+  return (registration.players || [])
+    .map((player) => player.username || 'Player')
+    .join(' + ');
+}
+
+function ScrimMatchControl({
+  scrim,
+  isHost,
+  registrations = [],
+  onUpdated
+}) {
+  const [roomId, setRoomId] = useState('');
+  const [roomPassword, setRoomPassword] = useState('');
+
+  const [credentials, setCredentials] = useState(null);
+
+  const [loadingCredentials, setLoadingCredentials] =
+    useState(false);
+
+  const [savingCredentials, setSavingCredentials] =
+    useState(false);
+
+  const [savingSlot, setSavingSlot] = useState('');
+
+  const [slotValues, setSlotValues] = useState({});
+
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const userId = getCurrentUserId();
+
+  const confirmedRegistrations = useMemo(
+    () =>
+      registrations.filter(
+        (registration) => registration.status === 'CONFIRMED'
+      ),
+    [registrations]
+  );
+
+  const isTeamLeader = useMemo(
+    () =>
+      confirmedRegistrations.some((registration) => {
+        const leaderId =
+          registration.teamLeader?._id ||
+          registration.teamLeader;
+
+        return String(leaderId || '') === userId;
+      }),
+    [confirmedRegistrations, userId]
+  );
+
+  useEffect(() => {
+    const initialSlots = {};
+
+    confirmedRegistrations.forEach((registration) => {
+      initialSlots[registration._id] = String(
+        registration.slotNumber || ''
+      );
+    });
+
+    setSlotValues(initialSlots);
+  }, [confirmedRegistrations]);
+
+  // Load credentials only for a confirmed team leader.
+  useEffect(() => {
+    if (!scrim?._id || isHost || !isTeamLeader) {
+      return;
+    }
+
+    let active = true;
+
+    async function loadCredentials() {
+      const token = localStorage.getItem('squadup_token');
+
+      if (!token) {
+        return;
+      }
+
+      try {
+        setLoadingCredentials(true);
+        setError('');
+
+        const data = await getScrimRoomCredentials(
+          scrim._id,
+          token
+        );
+
+        if (active) {
+          setCredentials(data);
+        }
+      } catch (err) {
+        if (active) {
+          const notPublished =
+            err.message?.toLowerCase().includes('not been published');
+
+          if (!notPublished) {
+            setError(err.message);
+          }
+        }
+      } finally {
+        if (active) {
+          setLoadingCredentials(false);
+        }
+      }
+    }
+
+    loadCredentials();
+
+    return () => {
+      active = false;
+    };
+  }, [scrim?._id, isHost, isTeamLeader]);
+
+  async function handlePublishCredentials(event) {
+    event.preventDefault();
+
+    const token = localStorage.getItem('squadup_token');
+
+    if (!token) {
+      setError('Your session has expired. Please log in again.');
+      return;
+    }
+
+    try {
+      setSavingCredentials(true);
+      setError('');
+      setMessage('');
+
+      const data = await setScrimRoomCredentials(
+        scrim._id,
+        {
+          roomId,
+          roomPassword
+        },
+        token
+      );
+
+      setMessage(
+        data.message || 'Room credentials published successfully.'
+      );
+
+      setRoomId('');
+      setRoomPassword('');
+    } catch (err) {
+      setError(
+        err.message || 'Unable to publish room credentials.'
+      );
+    } finally {
+      setSavingCredentials(false);
+    }
+  }
+
+  async function handleAssignSlot(registrationId) {
+    const token = localStorage.getItem('squadup_token');
+
+    if (!token) {
+      setError('Your session has expired. Please log in again.');
+      return;
+    }
+
+    try {
+      setSavingSlot(registrationId);
+      setError('');
+      setMessage('');
+
+      const data = await assignScrimRegistrationSlot(
+        scrim._id,
+        registrationId,
+        slotValues[registrationId],
+        token
+      );
+
+      setMessage(
+        data.message || 'Slot number updated successfully.'
+      );
+
+      if (onUpdated) {
+        await onUpdated();
+      }
+    } catch (err) {
+      setError(
+        err.message || 'Unable to assign slot.'
+      );
+    } finally {
+      setSavingSlot('');
+    }
+  }
+
+  if (!isHost && !isTeamLeader) {
+    return null;
+  }
+
+  return (
+    <section className="mt-5 rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-4">
+
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-bold text-cyan-200">
+          {isHost
+            ? 'Match Control · Host'
+            : 'Your Team Room Details'}
+        </h3>
+
+        <span className="rounded-md bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-200">
+          Single Match
+        </span>
+      </div>
+
+      {/* HOST CONTROLS */}
+      {isHost && (
+        <>
+          <div className="mt-4">
+            <h4 className="mb-2 text-xs font-bold text-gray-300">
+              BGMI Custom Room Credentials
+            </h4>
+
+            <form
+              onSubmit={handlePublishCredentials}
+              className="grid gap-2 sm:grid-cols-2"
+            >
+              <input
+                type="text"
+                value={roomId}
+                onChange={(event) =>
+                  setRoomId(event.target.value)
+                }
+                placeholder="BGMI Room ID"
+                maxLength={40}
+                required
+                className="rounded-lg border border-white/10 bg-[#17151A] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+              />
+
+              <input
+                type="text"
+                value={roomPassword}
+                onChange={(event) =>
+                  setRoomPassword(event.target.value)
+                }
+                placeholder="Room Password"
+                maxLength={80}
+                required
+                className="rounded-lg border border-white/10 bg-[#17151A] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+              />
+
+              <button
+                type="submit"
+                disabled={savingCredentials}
+                className="rounded-lg bg-cyan-600 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-50 sm:col-span-2"
+              >
+                {savingCredentials
+                  ? 'Publishing...'
+                  : 'Publish Room Credentials'}
+              </button>
+            </form>
+
+            <p className="mt-2 text-[10px] text-gray-500">
+              Credentials will only be accessible to the host
+              and confirmed team leaders.
+            </p>
+          </div>
+
+          <div className="mt-5">
+            <h4 className="mb-2 text-xs font-bold text-gray-300">
+              Manual Slot Assignment
+            </h4>
+
+            <div className="max-h-64 space-y-2 overflow-y-auto">
+              {confirmedRegistrations.map((registration) => (
+                <div
+                  key={registration._id}
+                  className="flex items-center gap-2 rounded-lg bg-[#17151A] p-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-white">
+                      {getPlayerNames(registration)}
+                    </p>
+
+                    <p className="text-[10px] text-gray-500">
+                      Current slot: {registration.slotNumber || 'Not assigned'}
+                    </p>
+                  </div>
+
+                  <input
+                    type="number"
+                    min="1"
+                    max={scrim.maxSlots}
+                    value={slotValues[registration._id] || ''}
+                    onChange={(event) =>
+                      setSlotValues((current) => ({
+                        ...current,
+                        [registration._id]: event.target.value
+                      }))
+                    }
+                    className="w-16 rounded-md border border-white/10 bg-[#242127] px-2 py-1.5 text-xs text-white"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={
+                      savingSlot === registration._id ||
+                      !slotValues[registration._id]
+                    }
+                    onClick={() =>
+                      handleAssignSlot(registration._id)
+                    }
+                    className="rounded-md border border-cyan-400/30 px-2 py-1.5 text-[10px] font-bold text-cyan-200 disabled:opacity-40"
+                  >
+                    {savingSlot === registration._id
+                      ? 'Saving...'
+                      : 'Assign'}
+                  </button>
+                </div>
+              ))}
+
+              {confirmedRegistrations.length === 0 && (
+                <p className="text-xs text-gray-400">
+                  No confirmed teams available.
+                </p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* TEAM LEADER VIEW */}
+      {!isHost && (
+        <div className="mt-4">
+          {loadingCredentials ? (
+            <p className="text-xs text-gray-400">
+              Loading room credentials...
+            </p>
+          ) : credentials ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+
+              <div className="rounded-lg bg-[#17151A] p-3">
+                <p className="text-[10px] uppercase tracking-wide text-gray-500">
+                  Room ID
+                </p>
+
+                <p className="mt-1 break-all text-lg font-black text-white">
+                  {credentials.roomId}
+                </p>
+              </div>
+
+              <div className="rounded-lg bg-[#17151A] p-3">
+                <p className="text-[10px] uppercase tracking-wide text-gray-500">
+                  Password
+                </p>
+
+                <p className="mt-1 break-all text-lg font-black text-white">
+                  {credentials.roomPassword}
+                </p>
+              </div>
+
+            </div>
+          ) : (
+            <p className="text-xs text-gray-400">
+              Host has not published the room credentials yet.
+            </p>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <p className="mt-3 text-xs text-red-400">
+          {error}
+        </p>
+      )}
+
+      {message && (
+        <p className="mt-3 text-xs text-green-300">
+          {message}
+        </p>
+      )}
+
+    </section>
+  );
+}
+
+export default ScrimMatchControl;

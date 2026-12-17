@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const scrimRegistrationSchema = new mongoose.Schema(
@@ -15,22 +16,27 @@ const scrimRegistrationSchema = new mongoose.Schema(
       required: true
     },
 
+    // User who leads the registration and receives room credentials
+    teamLeader: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
+
     entryType: {
       type: String,
       required: true,
       enum: ['SOLO', 'DUO', 'SQUAD']
     },
 
-    // Required only for SQUAD registrations
+    // Existing Squad reference for SQUAD registrations
     squad: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Squad',
       default: null
     },
 
-    // SOLO = 1 player
-    // DUO = 2 players
-    // SQUAD = 4 players
+    // Registered players
     players: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -73,9 +79,30 @@ const scrimRegistrationSchema = new mongoose.Schema(
     cancelledAt: {
       type: Date,
       default: null
+    },
+
+    // Single-match results
+    placement: {
+      type: Number,
+      min: 1,
+      default: null
+    },
+
+    kills: {
+      type: Number,
+      min: 0,
+      default: 0
+    },
+
+    points: {
+      type: Number,
+      min: 0,
+      default: 0
     }
   },
-  { timestamps: true }
+  {
+    timestamps: true
+  }
 );
 
 // Validate registration data
@@ -101,7 +128,9 @@ scrimRegistrationSchema.pre('validate', function () {
   }
 
   if (this.players && this.players.length > 0) {
-    const playerIds = this.players.map(player => player.toString());
+    const playerIds = this.players.map((player) =>
+      player.toString()
+    );
 
     if (new Set(playerIds).size !== playerIds.length) {
       this.invalidate(
@@ -125,6 +154,7 @@ scrimRegistrationSchema.pre('validate', function () {
     );
   }
 
+  // Confirmed registrations must have a slot
   if (this.status === 'CONFIRMED' && !this.slotNumber) {
     this.invalidate(
       'slotNumber',
@@ -132,7 +162,8 @@ scrimRegistrationSchema.pre('validate', function () {
     );
   }
 
-  if (this.status !== 'CONFIRMED' && this.slotNumber !== null) {
+  // Non-confirmed registrations cannot have a slot
+  if (this.status !== 'CONFIRMED' && this.slotNumber != null) {
     this.invalidate(
       'slotNumber',
       'Only confirmed registrations can have a slot number.'
@@ -140,7 +171,7 @@ scrimRegistrationSchema.pre('validate', function () {
   }
 });
 
-// Helps retrieve registrations in waitlist order
+// Registration lookup and waitlist ordering
 scrimRegistrationSchema.index({
   scrim: 1,
   status: 1,

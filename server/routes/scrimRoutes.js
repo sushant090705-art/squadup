@@ -1,5 +1,8 @@
+
 const express = require('express');
 const router = express.Router();
+
+const protect = require('../middleware/auth');
 
 const {
   createScrim,
@@ -15,46 +18,63 @@ const {
   cancelRegistration,
   getScrimRegistrations,
   reviewRegistration,
-  getMyRegistrations
+  getMyRegistrations,
+  assignRegistrationSlot
 } = require('../controllers/scrimRegistrationController');
 
-const { getLeaderboard, saveResults } = require('../controllers/scrimResultsController');
+const {
+  getLeaderboard,
+  saveResults
+} = require('../controllers/scrimResultsController');
 
-const protect = require('../middleware/auth');
+const {
+  setRoomCredentials,
+  getRoomCredentials
+} = require('../controllers/scrimRoomController');
 
-// Public routes
+// Public scrim routes
 router.get('/', getAllScrims);
-
-// Must stay above '/:id'
-router.get('/my/registrations', protect, getMyRegistrations);
+router.get('/:id/leaderboard', getLeaderboard);
 router.get('/:id', getScrimById);
 
-// Private routes
+// Authenticated scrim creation and editing
 router.post('/', protect, createScrim);
-
-// Creator only: edit, mark completed/cancelled, delete
 router.patch('/:id', protect, updateScrim);
 router.patch('/:id/status', protect, updateScrimStatus);
 router.delete('/:id', protect, deleteScrim);
 
-// Registrations
+// BGMI room credentials
+router.put('/:id/room-credentials', protect, setRoomCredentials);
+router.get('/:id/room-credentials', protect, getRoomCredentials);
+
+// My registrations
+router.get('/my/registrations', protect, getMyRegistrations);
+
+// Registration routes
 router.post('/:id/register', protect, registerForScrim);
-
-// Results: creator saves, everyone can read the leaderboard
-router.put('/:id/results', protect, saveResults);
-router.get('/:id/leaderboard', getLeaderboard);
-
-// Creator sees all registrations, other users only their own
 router.get('/:id/registrations', protect, getScrimRegistrations);
 
-// Creator: check in / reject a registration
-router.patch('/:id/registrations/:registrationId', protect, reviewRegistration);
-
-// Registered player or creator: cancel a registration
 router.delete(
   '/:id/registrations/:registrationId',
   protect,
   cancelRegistration
 );
+
+// Host registration management
+router.patch(
+  '/:id/registrations/:registrationId',
+  protect,
+  reviewRegistration
+);
+
+// Host manual slot assignment
+router.patch(
+  '/:id/registrations/:registrationId/slot',
+  protect,
+  assignRegistrationSlot
+);
+
+// Host submits final match results
+router.put('/:id/results', protect, saveResults);
 
 module.exports = router;

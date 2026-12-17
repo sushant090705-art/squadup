@@ -1,3 +1,4 @@
+
 const mongoose = require('mongoose');
 
 const scrimSchema = new mongoose.Schema(
@@ -9,7 +10,6 @@ const scrimSchema = new mongoose.Schema(
       index: true
     },
 
-    // Short human-friendly unique number, e.g. 1001
     scrimNumber: {
       type: Number,
       unique: true,
@@ -73,7 +73,6 @@ const scrimSchema = new mongoose.Schema(
       required: [true, 'Registration closing time is required.']
     },
 
-    // Maximum registrations based on scrim mode
     maxSlots: {
       type: Number,
       required: true,
@@ -81,18 +80,37 @@ const scrimSchema = new mongoose.Schema(
       max: 100
     },
 
-    // Number of currently confirmed registrations
     confirmedSlots: {
       type: Number,
       default: 0,
       min: 0,
       max: 100
     },
+
     registrationSequence: {
-  type: Number,
-  default: 0,
-  min: 0
-},
+      type: Number,
+      default: 0,
+      min: 0
+    },
+
+    // Encrypted custom-room credentials.
+    // Never return these fields in normal Scrim queries.
+    roomIdEncrypted: {
+      type: String,
+      select: false,
+      default: null
+    },
+
+    roomPasswordEncrypted: {
+      type: String,
+      select: false,
+      default: null
+    },
+
+    roomCredentialsUpdatedAt: {
+      type: Date,
+      default: null
+    },
 
     status: {
       type: String,
@@ -109,10 +127,12 @@ const scrimSchema = new mongoose.Schema(
       index: true
     }
   },
-  { timestamps: true }
+  {
+    timestamps: true
+  }
 );
 
-// Automatically set capacity based on game mode
+// Validate scrim configuration
 scrimSchema.pre('validate', function () {
   const slotLimits = {
     SOLO: 100,

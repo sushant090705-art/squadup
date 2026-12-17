@@ -1,3 +1,4 @@
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -74,8 +75,35 @@ export async function updateScrim(scrimId, scrimData, token) {
   );
 }
 
+// Delete a scrim
+export async function deleteScrim(scrimId, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}`,
+    {
+      method: 'DELETE',
+    },
+    token
+  );
+}
+
+// Update scrim status
+export async function updateScrimStatus(scrimId, status, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    },
+    token
+  );
+}
+
 // Register for a scrim
-export async function registerForScrim(scrimId, registrationData, token) {
+export async function registerForScrim(
+  scrimId,
+  registrationData,
+  token
+) {
   return scrimRequest(
     `/scrims/${scrimId}/register`,
     {
@@ -101,54 +129,98 @@ export async function cancelScrimRegistration(
   );
 }
 
-// Delete a scrim (creator only)
-export async function deleteScrim(scrimId, token) {
-  return scrimRequest(`/scrims/${scrimId}`, { method: 'DELETE' }, token);
-}
-
-// Mark a scrim COMPLETED or CANCELLED (creator only)
-export async function updateScrimStatus(scrimId, status, token) {
+// Get all registrations for a scrim (host)
+export async function getScrimRegistrations(scrimId, token) {
   return scrimRequest(
-    `/scrims/${scrimId}/status`,
-    { method: 'PATCH', body: JSON.stringify({ status }) },
+    `/scrims/${scrimId}/registrations`,
+    {},
     token
   );
 }
 
-// Creator gets all registrations, other users only their own
-export async function getScrimRegistrations(scrimId, token) {
-  return scrimRequest(`/scrims/${scrimId}/registrations`, {}, token);
-}
-
-// Creator: CHECK_IN, UNDO_CHECK_IN or REJECT a registration
+// Review registration (host accepts/rejects)
 export async function reviewScrimRegistration(
   scrimId,
   registrationId,
-  action,
+  reviewData,
   token
 ) {
   return scrimRequest(
     `/scrims/${scrimId}/registrations/${registrationId}`,
-    { method: 'PATCH', body: JSON.stringify({ action }) },
+    {
+      method: 'PATCH',
+      body: JSON.stringify(reviewData),
+    },
     token
   );
 }
 
-// Logged-in player's registrations + pending requests on scrims they host
+// Get registrations of the logged-in user
 export async function getMyRegistrations(token) {
-  return scrimRequest('/scrims/my/registrations', {}, token);
+  return scrimRequest(
+    '/scrims/my/registrations',
+    {},
+    token
+  );
 }
 
-// Public leaderboard of a scrim
+// Get scrim leaderboard
 export async function getScrimLeaderboard(scrimId) {
   return scrimRequest(`/scrims/${scrimId}/leaderboard`);
 }
 
-// Creator saves results: [{ registrationId, placement, kills }]
+// Host submits final match results
 export async function saveScrimResults(scrimId, results, token) {
   return scrimRequest(
     `/scrims/${scrimId}/results`,
-    { method: 'PUT', body: JSON.stringify({ results }) },
+    {
+      method: 'PUT',
+      body: JSON.stringify(results),
+    },
+    token
+  );
+}
+
+// Host publishes BGMI custom-room credentials
+export async function setScrimRoomCredentials(
+  scrimId,
+  credentials,
+  token
+) {
+  return scrimRequest(
+    `/scrims/${scrimId}/room-credentials`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(credentials),
+    },
+    token
+  );
+}
+
+// Host or confirmed team leader retrieves room credentials
+export async function getScrimRoomCredentials(scrimId, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}/room-credentials`,
+    {},
+    token
+  );
+}
+
+// Host manually assigns or changes a confirmed team's slot
+export async function assignScrimRegistrationSlot(
+  scrimId,
+  registrationId,
+  slotNumber,
+  token
+) {
+  return scrimRequest(
+    `/scrims/${scrimId}/registrations/${registrationId}/slot`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        slotNumber: Number(slotNumber),
+      }),
+    },
     token
   );
 }

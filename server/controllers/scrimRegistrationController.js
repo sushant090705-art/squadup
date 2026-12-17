@@ -1,12 +1,17 @@
+
 const mongoose = require('mongoose');
 
 const Scrim = require('../models/Scrim');
 const ScrimRegistration = require('../models/ScrimRegistration');
 const PlayerProfile = require('../models/PlayerProfile');
 const Squad = require('../models/Squad');
-const { TERMINAL_STATUSES, withComputedStatus } = require('../utils/scrimStatus');
 
-// Smallest slot number not used by a confirmed registration.
+const {
+  TERMINAL_STATUSES,
+  withComputedStatus
+} = require('../utils/scrimStatus');
+
+// Find the smallest slot number not used by a confirmed registration.
 async function findFreeSlot(session, scrimId, maxSlots) {
   const occupied = await ScrimRegistration.find({
     scrim: scrimId,
@@ -27,15 +32,18 @@ async function findFreeSlot(session, scrimId, maxSlots) {
 }
 
 /*
- * Moves a registration to CANCELLED / REJECTED. When it held a confirmed slot
- * the slot is released and the oldest waitlisted registration (if any) is
- * promoted. Must run inside a transaction.
+ * Release a registration and promote the oldest waitlisted registration.
+ * Must run inside a transaction.
  */
-async function releaseRegistration({ session, scrim, registration, newStatus }) {
+async function releaseRegistration({
+  session,
+  scrim,
+  registration,
+  newStatus
+}) {
   const now = new Date();
   const wasConfirmed = registration.status === 'CONFIRMED';
 
-  // Serialize against registrations and other cancellations.
   const sequenceUpdate = await Scrim.findOneAndUpdate(
     { _id: scrim._id },
     { $inc: { registrationSequence: 1 } },
@@ -64,7 +72,9 @@ async function releaseRegistration({ session, scrim, registration, newStatus }) 
   const released = await Scrim.findOneAndUpdate(
     {
       _id: scrim._id,
-      $expr: { $gt: [{ $ifNull: ['$confirmedSlots', 0] }, 0] }
+      $expr: {
+        $gt: [{ $ifNull: ['$confirmedSlots', 0] }, 0]
+      }
     },
     { $inc: { confirmedSlots: -1 } },
     { new: true, session }
@@ -74,8 +84,10 @@ async function releaseRegistration({ session, scrim, registration, newStatus }) 
     throw new Error('COUNTER_UPDATE_FAILED');
   }
 
-  // Promote from the waitlist until the scrim starts.
-  if (TERMINAL_STATUSES.includes(scrim.status) || now >= scrim.startsAt) {
+  if (
+    TERMINAL_STATUSES.includes(scrim.status) ||
+    now >= scrim.startsAt
+  ) {
     return null;
   }
 
@@ -92,7 +104,10 @@ async function releaseRegistration({ session, scrim, registration, newStatus }) 
     {
       _id: scrim._id,
       $expr: {
-        $lt: [{ $ifNull: ['$confirmedSlots', 0] }, '$maxSlots']
+        $lt: [
+          { $ifNull: ['$confirmedSlots', 0] },
+          '$maxSlots'
+        ]
       },
       status: { $nin: TERMINAL_STATUSES }
     },
@@ -102,7 +117,11 @@ async function releaseRegistration({ session, scrim, registration, newStatus }) 
 
   if (!claimed) return null;
 
-  const slot = await findFreeSlot(session, scrim._id, claimed.maxSlots);
+  const slot = await findFreeSlot(
+    session,
+    scrim._id,
+    claimed.maxSlots
+  );
 
   if (!slot) {
     throw new Error('SLOT_ALLOCATION_FAILED');
@@ -110,25 +129,40 @@ async function releaseRegistration({ session, scrim, registration, newStatus }) 
 
   next.status = 'CONFIRMED';
   next.slotNumber = slot;
+
   await next.save({ session });
 
   return next;
 }
 
-function sendMapped(res, error, errors, fallbackMessage, label) {
+function sendMapped(
+  res,
+  error,
+  errors,
+  fallbackMessage,
+  label
+) {
   if (errors[error.message]) {
     const [statusCode, message] = errors[error.message];
-    return res.status(statusCode).json({ success: false, message });
+
+    return res.status(statusCode).json({
+      success: false,
+      message
+    });
   }
 
   console.error(label, error);
 
-  return res.status(500).json({ success: false, message: fallbackMessage });
+  return res.status(500).json({
+    success: false,
+    message: fallbackMessage
+  });
 }
 
-// @desc    Register for a scrim
-// @route   POST /api/scrims/:id/register
-// @access  Private
+
+// @desc Register for a scrim
+// @route POST /api/scrims/:id/register
+// @access Private
 const registerForScrim = async (req, res) => {
   const session = await mongoose.startSession();
 
@@ -163,7 +197,9 @@ const registerForScrim = async (req, res) => {
       }
 
       if (
-        ['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(scrim.status)
+        ['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(
+          scrim.status
+        )
       ) {
         throw new Error('SCRIM_NOT_AVAILABLE');
       }
@@ -204,19 +240,23 @@ const registerForScrim = async (req, res) => {
           throw new Error('INVALID_DUO_DATA');
         }
 
-        if (!playerIds.every(playerId =>
-          mongoose.Types.ObjectId.isValid(playerId)
-        )) {
+        if (
+          !playerIds.every((playerId) =>
+            mongoose.Types.ObjectId.isValid(playerId)
+          )
+        ) {
           throw new Error('INVALID_PLAYER_ID');
         }
 
         finalPlayerIds = playerIds.map(
-          playerId => new mongoose.Types.ObjectId(playerId)
+          (playerId) => new mongoose.Types.ObjectId(playerId)
         );
 
-        if (!finalPlayerIds.some(
-          playerId => playerId.equals(userId)
-        )) {
+        if (
+          !finalPlayerIds.some((playerId) =>
+            playerId.equals(userId)
+          )
+        ) {
           throw new Error('REGISTERING_USER_MUST_BE_PLAYER');
         }
       }
@@ -253,9 +293,11 @@ const registerForScrim = async (req, res) => {
           throw new Error('SQUAD_MUST_HAVE_FOUR_MEMBERS');
         }
 
-        if (!selectedSquad.members.some(
-          memberId => memberId.equals(userId)
-        )) {
+        if (
+          !selectedSquad.members.some((memberId) =>
+            memberId.equals(userId)
+          )
+        ) {
           throw new Error('SQUAD_OWNER_NOT_MEMBER');
         }
 
@@ -267,7 +309,7 @@ const registerForScrim = async (req, res) => {
       }
 
       const uniquePlayerIds = new Set(
-        finalPlayerIds.map(playerId => playerId.toString())
+        finalPlayerIds.map((playerId) => playerId.toString())
       );
 
       if (uniquePlayerIds.size !== finalPlayerIds.length) {
@@ -283,22 +325,18 @@ const registerForScrim = async (req, res) => {
         .session(session);
 
       const eligibleUserIds = new Set(
-        profiles.map(profile => profile.user.toString())
+        profiles.map((profile) => profile.user.toString())
       );
 
       const allPlayersEligible = finalPlayerIds.every(
-        playerId => eligibleUserIds.has(playerId.toString())
+        (playerId) => eligibleUserIds.has(playerId.toString())
       );
 
       if (!allPlayersEligible) {
         throw new Error('PLAYER_GAME_PROFILE_MISSING');
       }
 
-      /*
-       * Serialize registration attempts for this scrim.
-       * Transactions competing on this document will conflict
-       * and retry, allowing duplicate checks to run again.
-       */
+      // Serialize registration attempts for this scrim.
       const sequenceUpdate = await Scrim.findOneAndUpdate(
         {
           _id: scrim._id,
@@ -324,7 +362,14 @@ const registerForScrim = async (req, res) => {
       // Prevent players from entering twice in the same scrim.
       const existingRegistration = await ScrimRegistration.findOne({
         scrim: scrim._id,
-        status: { $in: ['PENDING', 'CONFIRMED', 'WAITLISTED', 'REJECTED'] },
+        status: {
+          $in: [
+            'PENDING',
+            'CONFIRMED',
+            'WAITLISTED',
+            'REJECTED'
+          ]
+        },
         players: { $in: finalPlayerIds }
       }).session(session);
 
@@ -332,18 +377,20 @@ const registerForScrim = async (req, res) => {
         throw new Error('PLAYER_ALREADY_REGISTERED');
       }
 
-      // Registration starts as PENDING. The scrim creator must accept it;
-      // a slot is only taken when the creator accepts.
+      // The user who submits the registration is the default leader.
       const registration = await ScrimRegistration.create(
-        [{
-          scrim: scrim._id,
-          registeredBy: userId,
-          entryType: scrim.mode,
-          squad: selectedSquad ? selectedSquad._id : null,
-          players: finalPlayerIds,
-          status: 'PENDING',
-          slotNumber: null
-        }],
+        [
+          {
+            scrim: scrim._id,
+            registeredBy: userId,
+            teamLeader: userId,
+            entryType: scrim.mode,
+            squad: selectedSquad ? selectedSquad._id : null,
+            players: finalPlayerIds,
+            status: 'PENDING',
+            slotNumber: null
+          }
+        ],
         { session }
       );
 
@@ -352,7 +399,8 @@ const registerForScrim = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: 'Request sent. You will be confirmed once the scrim creator accepts.',
+      message:
+        'Request sent. You will be confirmed once the scrim creator accepts.',
       registration: result
     });
 
@@ -365,22 +413,61 @@ const registerForScrim = async (req, res) => {
       REGISTRATION_NOT_OPEN: [400, 'Registration has not opened yet.'],
       REGISTRATION_CLOSED: [400, 'Registration is closed.'],
       INVALID_SCRIM_MODE: [400, 'Invalid scrim mode.'],
-      INVALID_SOLO_DATA: [400, 'Solo registration does not require player IDs or a squad ID.'],
-      INVALID_DUO_DATA: [400, 'Duo registration requires exactly two player IDs and no squad ID.'],
-      INVALID_SQUAD_DATA: [400, 'Squad registration requires a squad ID and no player IDs.'],
+      INVALID_SOLO_DATA: [
+        400,
+        'Solo registration does not require player IDs or a squad ID.'
+      ],
+      INVALID_DUO_DATA: [
+        400,
+        'Duo registration requires exactly two player IDs and no squad ID.'
+      ],
+      INVALID_SQUAD_DATA: [
+        400,
+        'Squad registration requires a squad ID and no player IDs.'
+      ],
       INVALID_PLAYER_ID: [400, 'One or more player IDs are invalid.'],
       INVALID_SQUAD_ID: [400, 'Invalid squad ID.'],
       SQUAD_NOT_FOUND: [404, 'Squad not found.'],
-      ONLY_SQUAD_OWNER_CAN_REGISTER: [403, 'Only the squad owner can register this squad.'],
-      SQUAD_GAME_MISMATCH: [400, 'Squad game does not match the scrim game.'],
-      SQUAD_MUST_HAVE_FOUR_MEMBERS: [400, 'Squad must have exactly four members.'],
-      SQUAD_OWNER_NOT_MEMBER: [400, 'Squad owner must be a squad member.'],
-      REGISTERING_USER_MUST_BE_PLAYER: [400, 'You must be one of the registered players.'],
-      INVALID_PLAYER_COUNT: [400, 'Invalid number of players for this scrim mode.'],
-      DUPLICATE_PLAYERS: [400, 'Duplicate players are not allowed.'],
-      PLAYER_GAME_PROFILE_MISSING: [400, 'Every player must have a profile for this game.'],
-      PLAYER_ALREADY_REGISTERED: [409, 'One or more players are already registered for this scrim or were rejected by the host.'],
-      SLOT_ALLOCATION_FAILED: [500, 'Unable to allocate a registration slot.']
+      ONLY_SQUAD_OWNER_CAN_REGISTER: [
+        403,
+        'Only the squad owner can register this squad.'
+      ],
+      SQUAD_GAME_MISMATCH: [
+        400,
+        'Squad game does not match the scrim game.'
+      ],
+      SQUAD_MUST_HAVE_FOUR_MEMBERS: [
+        400,
+        'Squad must have exactly four members.'
+      ],
+      SQUAD_OWNER_NOT_MEMBER: [
+        400,
+        'Squad owner must be a squad member.'
+      ],
+      REGISTERING_USER_MUST_BE_PLAYER: [
+        400,
+        'You must be one of the registered players.'
+      ],
+      INVALID_PLAYER_COUNT: [
+        400,
+        'Invalid number of players for this scrim mode.'
+      ],
+      DUPLICATE_PLAYERS: [
+        400,
+        'Duplicate players are not allowed.'
+      ],
+      PLAYER_GAME_PROFILE_MISSING: [
+        400,
+        'Every player must have a profile for this game.'
+      ],
+      PLAYER_ALREADY_REGISTERED: [
+        409,
+        'One or more players are already registered for this scrim or were rejected by the host.'
+      ],
+      SLOT_ALLOCATION_FAILED: [
+        500,
+        'Unable to allocate a registration slot.'
+      ]
     };
 
     if (errors[error.message]) {
@@ -403,9 +490,9 @@ const registerForScrim = async (req, res) => {
 };
 
 
-// @desc    Cancel a scrim registration
-// @route   DELETE /api/scrims/:id/registrations/:registrationId
-// @access  Private - registered player or scrim creator
+// @desc Cancel a scrim registration
+// @route DELETE /api/scrims/:id/registrations/:registrationId
+// @access Private
 const cancelRegistration = async (req, res) => {
   const { id, registrationId } = req.params;
   const userId = req.user._id;
@@ -443,14 +530,18 @@ const cancelRegistration = async (req, res) => {
 
       const allowed =
         registration.registeredBy.equals(userId) ||
-        registration.players.some((player) => player.equals(userId)) ||
+        registration.players.some((player) =>
+          player.equals(userId)
+        ) ||
         scrim.createdBy.equals(userId);
 
       if (!allowed) {
         throw new Error('NOT_REGISTRATION_OWNER');
       }
 
-      if (['CANCELLED', 'REJECTED'].includes(registration.status)) {
+      if (
+        ['CANCELLED', 'REJECTED'].includes(registration.status)
+      ) {
         throw new Error('REGISTRATION_ALREADY_CANCELLED');
       }
 
@@ -479,11 +570,23 @@ const cancelRegistration = async (req, res) => {
       error,
       {
         REGISTRATION_NOT_FOUND: [404, 'Registration not found.'],
-        NOT_REGISTRATION_OWNER: [403, 'You cannot cancel another team registration.'],
-        REGISTRATION_ALREADY_CANCELLED: [400, 'This registration is already cancelled.'],
+        NOT_REGISTRATION_OWNER: [
+          403,
+          'You cannot cancel another team registration.'
+        ],
+        REGISTRATION_ALREADY_CANCELLED: [
+          400,
+          'This registration is already cancelled.'
+        ],
         SCRIM_NOT_FOUND: [404, 'Scrim not found.'],
-        COUNTER_UPDATE_FAILED: [500, 'Unable to update scrim capacity.'],
-        SLOT_ALLOCATION_FAILED: [500, 'Unable to allocate a registration slot.']
+        COUNTER_UPDATE_FAILED: [
+          500,
+          'Unable to update scrim capacity.'
+        ],
+        SLOT_ALLOCATION_FAILED: [
+          500,
+          'Unable to allocate a registration slot.'
+        ]
       },
       'Server error while cancelling registration.',
       'Cancel Scrim Registration Error:'
@@ -494,10 +597,9 @@ const cancelRegistration = async (req, res) => {
 };
 
 
-// @desc    List registrations of a scrim.
-//          Creator sees all active registrations, everyone else only their own.
-// @route   GET /api/scrims/:id/registrations
-// @access  Private
+// @desc Get registrations of a scrim
+// @route GET /api/scrims/:id/registrations
+// @access Private
 const getScrimRegistrations = async (req, res) => {
   try {
     const { id } = req.params;
@@ -509,7 +611,9 @@ const getScrimRegistrations = async (req, res) => {
       });
     }
 
-    const scrim = await Scrim.findById(id).select('createdBy').lean();
+    const scrim = await Scrim.findById(id)
+      .select('createdBy')
+      .lean();
 
     if (!scrim) {
       return res.status(404).json({
@@ -518,16 +622,26 @@ const getScrimRegistrations = async (req, res) => {
       });
     }
 
-    const isHost = scrim.createdBy.toString() === req.user._id.toString();
+    const isHost =
+      scrim.createdBy.toString() === req.user._id.toString();
 
     const filter = {
       scrim: id,
-      status: { $in: ['PENDING', 'CONFIRMED', 'WAITLISTED'] }
+      status: {
+        $in: ['PENDING', 'CONFIRMED', 'WAITLISTED']
+      }
     };
 
     if (!isHost) {
-      // Players also see their own rejected registration so the UI can explain it.
-      filter.status = { $in: ['PENDING', 'CONFIRMED', 'WAITLISTED', 'REJECTED'] };
+      filter.status = {
+        $in: [
+          'PENDING',
+          'CONFIRMED',
+          'WAITLISTED',
+          'REJECTED'
+        ]
+      };
+
       filter.players = req.user._id;
     }
 
@@ -535,7 +649,12 @@ const getScrimRegistrations = async (req, res) => {
       .populate('players', 'username')
       .populate('squad', 'squadName')
       .populate('registeredBy', 'username')
-      .sort({ status: 1, slotNumber: 1, createdAt: 1 })
+      .populate('teamLeader', 'username')
+      .sort({
+        status: 1,
+        slotNumber: 1,
+        createdAt: 1
+      })
       .lean();
 
     return res.status(200).json({
@@ -556,9 +675,9 @@ const getScrimRegistrations = async (req, res) => {
 };
 
 
-// @desc    Creator manages a registration: check in, undo check in, or reject
-// @route   PATCH /api/scrims/:id/registrations/:registrationId
-// @access  Private - Creator only
+// @desc Host manages registration: accept, check in, undo check in or reject
+// @route PATCH /api/scrims/:id/registrations/:registrationId
+// @access Private - Creator only
 const reviewRegistration = async (req, res) => {
   const { id, registrationId } = req.params;
   const { action } = req.body;
@@ -573,10 +692,13 @@ const reviewRegistration = async (req, res) => {
     });
   }
 
-  if (!['ACCEPT', 'CHECK_IN', 'UNDO_CHECK_IN', 'REJECT'].includes(action)) {
+  if (
+    !['ACCEPT', 'CHECK_IN', 'UNDO_CHECK_IN', 'REJECT'].includes(action)
+  ) {
     return res.status(400).json({
       success: false,
-      message: 'Action must be ACCEPT, CHECK_IN, UNDO_CHECK_IN or REJECT.'
+      message:
+        'Action must be ACCEPT, CHECK_IN, UNDO_CHECK_IN or REJECT.'
     });
   }
 
@@ -605,7 +727,11 @@ const reviewRegistration = async (req, res) => {
         throw new Error('REGISTRATION_NOT_FOUND');
       }
 
-      if (!['PENDING', 'CONFIRMED', 'WAITLISTED'].includes(registration.status)) {
+      if (
+        !['PENDING', 'CONFIRMED', 'WAITLISTED'].includes(
+          registration.status
+        )
+      ) {
         throw new Error('REGISTRATION_NOT_ACTIVE');
       }
 
@@ -621,7 +747,6 @@ const reviewRegistration = async (req, res) => {
           throw new Error('SCRIM_NOT_AVAILABLE');
         }
 
-        // Serialize against other accept / cancel operations.
         await Scrim.findOneAndUpdate(
           { _id: scrim._id },
           { $inc: { registrationSequence: 1 } },
@@ -632,7 +757,10 @@ const reviewRegistration = async (req, res) => {
           {
             _id: scrim._id,
             $expr: {
-              $lt: [{ $ifNull: ['$confirmedSlots', 0] }, '$maxSlots']
+              $lt: [
+                { $ifNull: ['$confirmedSlots', 0] },
+                '$maxSlots'
+              ]
             }
           },
           { $inc: { confirmedSlots: 1 } },
@@ -643,7 +771,11 @@ const reviewRegistration = async (req, res) => {
           throw new Error('SCRIM_FULL');
         }
 
-        const slot = await findFreeSlot(session, scrim._id, claimed.maxSlots);
+        const slot = await findFreeSlot(
+          session,
+          scrim._id,
+          claimed.maxSlots
+        );
 
         if (!slot) {
           throw new Error('SLOT_ALLOCATION_FAILED');
@@ -651,9 +783,14 @@ const reviewRegistration = async (req, res) => {
 
         registration.status = 'CONFIRMED';
         registration.slotNumber = slot;
+
         await registration.save({ session });
 
-        result = { registration, promotedRegistration: null };
+        result = {
+          registration,
+          promotedRegistration: null
+        };
+
         return;
       }
 
@@ -665,7 +802,11 @@ const reviewRegistration = async (req, res) => {
           newStatus: 'REJECTED'
         });
 
-        result = { registration, promotedRegistration };
+        result = {
+          registration,
+          promotedRegistration
+        };
+
         return;
       }
 
@@ -673,10 +814,15 @@ const reviewRegistration = async (req, res) => {
         throw new Error('ONLY_CONFIRMED_CHECK_IN');
       }
 
-      registration.checkedInAt = action === 'CHECK_IN' ? new Date() : null;
+      registration.checkedInAt =
+        action === 'CHECK_IN' ? new Date() : null;
+
       await registration.save({ session });
 
-      result = { registration, promotedRegistration: null };
+      result = {
+        registration,
+        promotedRegistration: null
+      };
     });
 
     return res.status(200).json({
@@ -685,10 +831,10 @@ const reviewRegistration = async (req, res) => {
         action === 'ACCEPT'
           ? 'Registration accepted.'
           : action === 'REJECT'
-          ? 'Registration rejected.'
-          : action === 'CHECK_IN'
-            ? 'Team checked in.'
-            : 'Check-in removed.',
+            ? 'Registration rejected.'
+            : action === 'CHECK_IN'
+              ? 'Team checked in.'
+              : 'Check-in removed.',
       result
     });
 
@@ -698,15 +844,39 @@ const reviewRegistration = async (req, res) => {
       error,
       {
         SCRIM_NOT_FOUND: [404, 'Scrim not found.'],
-        NOT_CREATOR: [403, 'Only the scrim creator can manage registrations.'],
+        NOT_CREATOR: [
+          403,
+          'Only the scrim creator can manage registrations.'
+        ],
         REGISTRATION_NOT_FOUND: [404, 'Registration not found.'],
-        REGISTRATION_NOT_ACTIVE: [400, 'This registration is no longer active.'],
-        ONLY_CONFIRMED_CHECK_IN: [400, 'Only confirmed registrations can be checked in.'],
-        ALREADY_CONFIRMED: [400, 'This registration is already confirmed.'],
-        SCRIM_FULL: [400, 'All slots are full. Reject or remove a team before accepting another.'],
-        SCRIM_NOT_AVAILABLE: [400, 'This scrim is no longer available.'],
-        COUNTER_UPDATE_FAILED: [500, 'Unable to update scrim capacity.'],
-        SLOT_ALLOCATION_FAILED: [500, 'Unable to allocate a registration slot.']
+        REGISTRATION_NOT_ACTIVE: [
+          400,
+          'This registration is no longer active.'
+        ],
+        ONLY_CONFIRMED_CHECK_IN: [
+          400,
+          'Only confirmed registrations can be checked in.'
+        ],
+        ALREADY_CONFIRMED: [
+          400,
+          'This registration is already confirmed.'
+        ],
+        SCRIM_FULL: [
+          400,
+          'All slots are full. Reject or remove a team before accepting another.'
+        ],
+        SCRIM_NOT_AVAILABLE: [
+          400,
+          'This scrim is no longer available.'
+        ],
+        COUNTER_UPDATE_FAILED: [
+          500,
+          'Unable to update scrim capacity.'
+        ],
+        SLOT_ALLOCATION_FAILED: [
+          500,
+          'Unable to allocate a registration slot.'
+        ]
       },
       'Server error while updating registration.',
       'Review Scrim Registration Error:'
@@ -717,23 +887,166 @@ const reviewRegistration = async (req, res) => {
 };
 
 
-// @desc    Registrations of the logged-in player, plus pending requests
-//          waiting on scrims that the user created
-// @route   GET /api/scrims/my/registrations
-// @access  Private
+// @desc Host manually assigns or changes a confirmed team's slot
+// @route PATCH /api/scrims/:id/registrations/:registrationId/slot
+// @access Private - Creator only
+const assignRegistrationSlot = async (req, res) => {
+  const { id, registrationId } = req.params;
+  const slotNumber = Number(req.body.slotNumber);
+
+  if (
+    !mongoose.Types.ObjectId.isValid(id) ||
+    !mongoose.Types.ObjectId.isValid(registrationId)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid scrim or registration ID.'
+    });
+  }
+
+  if (!Number.isInteger(slotNumber) || slotNumber < 1) {
+    return res.status(400).json({
+      success: false,
+      message: 'Slot number must be a positive whole number.'
+    });
+  }
+
+  const session = await mongoose.startSession();
+
+  try {
+    let updatedRegistration;
+
+    await session.withTransaction(async () => {
+      const scrim = await Scrim.findById(id).session(session);
+
+      if (!scrim) {
+        throw new Error('SCRIM_NOT_FOUND');
+      }
+
+      if (!scrim.createdBy.equals(req.user._id)) {
+        throw new Error('NOT_CREATOR');
+      }
+
+      if (
+        TERMINAL_STATUSES.includes(scrim.status) ||
+        new Date() >= scrim.startsAt
+      ) {
+        throw new Error('SCRIM_NOT_AVAILABLE');
+      }
+
+      if (slotNumber > scrim.maxSlots) {
+        throw new Error('SLOT_OUT_OF_RANGE');
+      }
+
+      // Serialize slot changes against other slot/registration operations.
+      const sequenceUpdate = await Scrim.findOneAndUpdate(
+        { _id: scrim._id },
+        { $inc: { registrationSequence: 1 } },
+        { new: true, session }
+      );
+
+      if (!sequenceUpdate) {
+        throw new Error('SCRIM_NOT_FOUND');
+      }
+
+      const registration = await ScrimRegistration.findOne({
+        _id: registrationId,
+        scrim: id
+      }).session(session);
+
+      if (!registration) {
+        throw new Error('REGISTRATION_NOT_FOUND');
+      }
+
+      if (registration.status !== 'CONFIRMED') {
+        throw new Error('REGISTRATION_NOT_CONFIRMED');
+      }
+
+      const occupied = await ScrimRegistration.findOne({
+        scrim: id,
+        status: 'CONFIRMED',
+        slotNumber,
+        _id: { $ne: registration._id }
+      }).session(session);
+
+      if (occupied) {
+        throw new Error('SLOT_ALREADY_TAKEN');
+      }
+
+      registration.slotNumber = slotNumber;
+      await registration.save({ session });
+
+      updatedRegistration = registration;
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Slot number updated successfully.',
+      registration: updatedRegistration
+    });
+
+  } catch (error) {
+    return sendMapped(
+      res,
+      error,
+      {
+        SCRIM_NOT_FOUND: [404, 'Scrim not found.'],
+        NOT_CREATOR: [
+          403,
+          'Only the scrim creator can assign slots.'
+        ],
+        SCRIM_NOT_AVAILABLE: [
+          400,
+          'Slots cannot be changed after the scrim starts or closes.'
+        ],
+        SLOT_OUT_OF_RANGE: [
+          400,
+          'Slot number exceeds this scrim capacity.'
+        ],
+        REGISTRATION_NOT_FOUND: [
+          404,
+          'Registration not found.'
+        ],
+        REGISTRATION_NOT_CONFIRMED: [
+          400,
+          'Only confirmed registrations can receive a slot.'
+        ],
+        SLOT_ALREADY_TAKEN: [
+          409,
+          'That slot is already assigned to another team.'
+        ]
+      },
+      'Server error while assigning slot.',
+      'Assign Registration Slot Error:'
+    );
+  } finally {
+    await session.endSession();
+  }
+};
+
+
+// @desc Get registrations of the logged-in player and hosted scrim pending requests
+// @route GET /api/scrims/my/registrations
+// @access Private
 const getMyRegistrations = async (req, res) => {
   try {
     const userId = req.user._id;
 
     const registrations = await ScrimRegistration.find({
       players: userId,
-      status: { $in: ['PENDING', 'CONFIRMED', 'WAITLISTED', 'REJECTED'] }
+      status: {
+        $in: ['PENDING', 'CONFIRMED', 'WAITLISTED', 'REJECTED']
+      }
     })
       .populate({
         path: 'scrim',
-        populate: { path: 'createdBy', select: 'username' }
+        populate: {
+          path: 'createdBy',
+          select: 'username'
+        }
       })
       .populate('squad', 'squadName')
+      .populate('teamLeader', 'username')
       .sort({ updatedAt: -1 })
       .limit(50)
       .lean();
@@ -745,7 +1058,6 @@ const getMyRegistrations = async (req, res) => {
         scrim: withComputedStatus(registration.scrim)
       }));
 
-    // Pending requests on scrims this user hosts (only scrims still open to play)
     const hostedScrims = await Scrim.find({
       createdBy: userId,
       status: { $nin: TERMINAL_STATUSES },
@@ -760,14 +1072,26 @@ const getMyRegistrations = async (req, res) => {
       const counts = await ScrimRegistration.aggregate([
         {
           $match: {
-            scrim: { $in: hostedScrims.map((scrim) => scrim._id) },
+            scrim: {
+              $in: hostedScrims.map((scrim) => scrim._id)
+            },
             status: 'PENDING'
           }
         },
-        { $group: { _id: '$scrim', count: { $sum: 1 } } }
+        {
+          $group: {
+            _id: '$scrim',
+            count: { $sum: 1 }
+          }
+        }
       ]);
 
-      const byScrim = new Map(counts.map((item) => [item._id.toString(), item.count]));
+      const byScrim = new Map(
+        counts.map((item) => [
+          item._id.toString(),
+          item.count
+        ])
+      );
 
       hostPending = hostedScrims
         .filter((scrim) => byScrim.has(scrim._id.toString()))
@@ -801,5 +1125,6 @@ module.exports = {
   cancelRegistration,
   getScrimRegistrations,
   reviewRegistration,
-  getMyRegistrations
+  getMyRegistrations,
+  assignRegistrationSlot
 };
