@@ -2,23 +2,49 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
 module.exports = async function protect(req, res, next) {
-  try {
-    const header = req.headers.authorization || '';
-    if (!header.startsWith('Bearer ')) {
-      return res.status(401).json({ success: false, message: 'Authentication required. Provide a Bearer token.' });
-    }
+  // A missing secret is a server configuration problem, not a bad token.
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is missing. Add it to your .env file.');
+    return res.status(500).json({
+      success: false,
+      message: 'Server configuration error.'
+    });
+  }
 
-    const token = header.slice(7);
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
+  const header = req.headers.authorization || '';
+
+  if (!header.startsWith('Bearer ')) {
+    return res.status(401).json({
+      success: false,
+      message: 'Authentication required. Provide a Bearer token.'
+    });
+  }
+
+  let payload;
+
+  try {
+    payload = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired token.'
+    });
+  }
+
+  try {
     const user = await User.findById(payload.sub);
 
     if (!user) {
-      return res.status(401).json({ success: false, message: 'User account not found.' });
+      return res.status(401).json({
+        success: false,
+        message: 'User account not found.'
+      });
     }
 
     req.user = user;
-    next();
+    return next();
   } catch (error) {
-    return res.status(401).json({ success: false, message: 'Invalid or expired token.' });
+    // Database or other unexpected failure: let the error handler respond.
+    return next(error);
   }
 };

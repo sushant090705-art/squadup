@@ -6,11 +6,30 @@ function notFound(req, res, next) {
 }
 
 function errorHandler(error, req, res, next) {
-  console.error(error);
-  const status = error.statusCode || 500;
+  // Malformed JSON body
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON in request body.'
+    });
+  }
+
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({
+      success: false,
+      message: 'Request body is too large.'
+    });
+  }
+
+  const status = error.statusCode || error.status || 500;
+
+  if (status >= 500) {
+    console.error(error);
+  }
+
   res.status(status).json({
     success: false,
-    message: status === 500 ? 'Internal server error.' : error.message
+    message: status >= 500 ? 'Internal server error.' : error.message
   });
 }
 

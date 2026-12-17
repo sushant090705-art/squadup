@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const scrimSchema = new mongoose.Schema(
@@ -7,6 +6,14 @@ const scrimSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true
+    },
+
+    // Short human-friendly unique number, e.g. 1001
+    scrimNumber: {
+      type: Number,
+      unique: true,
+      sparse: true,
       index: true
     },
 

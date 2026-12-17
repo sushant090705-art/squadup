@@ -1,6 +1,55 @@
-
 const mongoose = require('mongoose');
 const Scrim = require('../models/Scrim');
+const ScrimRegistration = require('../models/ScrimRegistration');
+const {
+  TERMINAL_STATUSES,
+  computeScrimStatus,
+  withComputedStatus,
+  statusFilter,
+  escapeRegex
+} = require('../utils/scrimStatus');
+const { nextScrimNumber } = require('../utils/scrimNumber');
+
+const ALLOWED_GAMES = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
+const ALLOWED_MODES = ['SOLO', 'DUO', 'SQUAD'];
+const ALLOWED_STATUS_FILTERS = [
+  'SCHEDULED',
+  'REGISTRATION_OPEN',
+  'REGISTRATION_CLOSED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED'
+];
+
+// Returns an error message, or null when the dates are valid.
+function validateScrimDates(startDate, openingDate, closingDate) {
+  if (
+    isNaN(startDate.getTime()) ||
+    isNaN(openingDate.getTime()) ||
+    isNaN(closingDate.getTime())
+  ) {
+    return 'Please provide valid dates.';
+  }
+  if (openingDate >= closingDate) {
+    return 'Registration closing time must be after opening time.';
+  }
+  if (closingDate > startDate) {
+    return 'Registration must close before the scrim starts.';
+  }
+  if (openingDate >= startDate) {
+    return 'Registration must open before the scrim starts.';
+  }
+  return null;
+}
+
+function isCreator(scrim, user) {
+  return scrim.createdBy.toString() === user._id.toString();
+}
+
+
+function cleanText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
 
 // @desc    Create a new scrim
 // @route   POST /api/scrims
@@ -20,7 +69,7 @@ const createScrim = async (req, res) => {
     } = req.body;
 
     if (
-      !title ||
+      !cleanText(title) ||
       !game ||
       !mode ||
       !startsAt ||
@@ -33,17 +82,14 @@ const createScrim = async (req, res) => {
       });
     }
 
-    const allowedGames = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
-    const allowedModes = ['SOLO', 'DUO', 'SQUAD'];
-
-    if (!allowedGames.includes(game)) {
+    if (!ALLOWED_GAMES.includes(game)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid game selected.'
       });
     }
 
-    if (!allowedModes.includes(mode)) {
+    if (!ALLOWED_MODES.includes(mode)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid scrim mode selected.'
@@ -54,56 +100,71 @@ const createScrim = async (req, res) => {
     const openingDate = new Date(registrationOpensAt);
     const closingDate = new Date(registrationClosesAt);
 
-    if (
-      isNaN(startDate.getTime()) ||
-      isNaN(openingDate.getTime()) ||
-      isNaN(closingDate.getTime())
-    ) {
+    const dateError = validateScrimDates(startDate, openingDate, closingDate);
+
+    if (dateError) {
+      return res.status(400).json({ success: false, message: dateError });
+    }
+
+    if (startDate <= new Date()) {
       return res.status(400).json({
         success: false,
-        message: 'Please provide valid dates.'
+        message: 'Scrim start time must be in the future.'
       });
     }
 
-    if (openingDate >= closingDate) {
-      return res.status(400).json({
+    // Anti-spam limits per user (override with env vars if needed).
+    const maxActive = Number(process.env.MAX_ACTIVE_SCRIMS) || 3;
+    const maxPerDay = Number(process.env.MAX_SCRIMS_PER_DAY) || 5;
+    const now = new Date();
+
+    const [activeCount, last24hCount] = await Promise.all([
+      Scrim.countDocuments({
+        createdBy: req.user._id,
+        status: { $nin: TERMINAL_STATUSES },
+        startsAt: { $gt: now }
+      }),
+      Scrim.countDocuments({
+        createdBy: req.user._id,
+        createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) }
+      })
+    ]);
+
+    if (activeCount >= maxActive) {
+      return res.status(429).json({
         success: false,
-        message: 'Registration closing time must be after opening time.'
+        message: `You can have at most ${maxActive} active scrims at a time. Delete, cancel or finish one first.`
       });
     }
 
-    if (closingDate > startDate) {
-      return res.status(400).json({
+    if (last24hCount >= maxPerDay) {
+      return res.status(429).json({
         success: false,
-        message: 'Registration must close before the scrim starts.'
+        message: `You can create at most ${maxPerDay} scrims in 24 hours. Try again later.`
       });
     }
 
-    if (openingDate >= startDate) {
-      return res.status(400).json({
-        success: false,
-        message: 'Registration must open before the scrim starts.'
-      });
-    }
+    const scrimNumber = await nextScrimNumber();
 
     const scrim = await Scrim.create({
+      scrimNumber,
       createdBy: req.user._id,
-      title: title.trim(),
-      description,
+      title: cleanText(title),
+      description: cleanText(description),
       game,
       mode,
-      map,
-      region,
+      map: cleanText(map),
+      region: cleanText(region),
       startsAt: startDate,
       registrationOpensAt: openingDate,
       registrationClosesAt: closingDate,
-      status: 'DRAFT'
+      status: 'SCHEDULED'
     });
 
     return res.status(201).json({
       success: true,
       message: 'Scrim created successfully.',
-      scrim
+      scrim: withComputedStatus(scrim)
     });
 
   } catch (error) {
@@ -135,41 +196,36 @@ const getAllScrims = async (req, res) => {
       region,
       status,
       search,
+      createdBy,
       page = 1,
       limit = 10
     } = req.query;
 
-    const allowedGames = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
-    const allowedModes = ['SOLO', 'DUO', 'SQUAD'];
-
-    const allowedStatuses = [
-      'DRAFT',
-      'SCHEDULED',
-      'REGISTRATION_OPEN',
-      'REGISTRATION_CLOSED',
-      'IN_PROGRESS',
-      'COMPLETED',
-      'CANCELLED'
-    ];
-
-    if (game && !allowedGames.includes(game)) {
+    if (game && !ALLOWED_GAMES.includes(game)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid game filter.'
       });
     }
 
-    if (mode && !allowedModes.includes(mode)) {
+    if (mode && !ALLOWED_MODES.includes(mode)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid mode filter.'
       });
     }
 
-    if (status && !allowedStatuses.includes(status)) {
+    if (status && !ALLOWED_STATUS_FILTERS.includes(status)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid status filter.'
+      });
+    }
+
+    if (createdBy && !mongoose.Types.ObjectId.isValid(createdBy)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid creator filter.'
       });
     }
 
@@ -189,43 +245,34 @@ const getAllScrims = async (req, res) => {
       });
     }
 
+    const now = new Date();
     const filter = {};
 
     if (game) filter.game = game;
     if (mode) filter.mode = mode;
-    if (status) filter.status = status;
+    if (createdBy) filter.createdBy = createdBy;
+    if (status) Object.assign(filter, statusFilter(status, now));
 
-    if (region) {
+    if (typeof region === 'string' && region.trim()) {
       filter.region = {
-        $regex: region,
+        $regex: escapeRegex(region.trim().slice(0, 60)),
         $options: 'i'
       };
     }
 
-    if (search) {
-      const safeSearch = search.trim().slice(0, 80);
+    if (typeof search === 'string') {
+      const safeSearch = escapeRegex(search.trim().slice(0, 80));
 
       if (safeSearch) {
-        filter.$or = [
-          {
-            title: {
-              $regex: safeSearch,
-              $options: 'i'
-            }
-          },
-          {
-            description: {
-              $regex: safeSearch,
-              $options: 'i'
-            }
-          },
-          {
-            map: {
-              $regex: safeSearch,
-              $options: 'i'
-            }
-          }
-        ];
+        filter.$or = ['title', 'description', 'map'].map((field) => ({
+          [field]: { $regex: safeSearch, $options: 'i' }
+        }));
+
+        // Searching "1001" or "#1001" also matches the scrim number.
+        const numberMatch = search.trim().match(/^#?(\d{1,9})$/);
+        if (numberMatch) {
+          filter.$or.push({ scrimNumber: Number(numberMatch[1]) });
+        }
       }
     }
 
@@ -252,7 +299,7 @@ const getAllScrims = async (req, res) => {
         hasNextPage: pageNumber * limitNumber < totalScrims,
         hasPrevPage: pageNumber > 1
       },
-      scrims
+      scrims: scrims.map((scrim) => withComputedStatus(scrim, now))
     });
 
   } catch (error) {
@@ -293,7 +340,7 @@ const getScrimById = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      scrim
+      scrim: withComputedStatus(scrim)
     });
 
   } catch (error) {
@@ -330,7 +377,7 @@ const updateScrim = async (req, res) => {
       });
     }
 
-    if (scrim.createdBy.toString() !== req.user._id.toString()) {
+    if (!isCreator(scrim, req.user)) {
       return res.status(403).json({
         success: false,
         message: 'Only the creator can edit this scrim.'
@@ -338,7 +385,9 @@ const updateScrim = async (req, res) => {
     }
 
     if (
-      ['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(scrim.status)
+      ['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(
+        computeScrimStatus(scrim)
+      )
     ) {
       return res.status(400).json({
         success: false,
@@ -346,73 +395,58 @@ const updateScrim = async (req, res) => {
       });
     }
 
-    const allowedFields = [
-      'title',
-      'description',
-      'map',
-      'region',
-      'startsAt',
-      'registrationOpensAt',
-      'registrationClosesAt'
-    ];
+    const textFields = ['title', 'description', 'map', 'region'];
+    const dateFields = ['startsAt', 'registrationOpensAt', 'registrationClosesAt'];
 
-    for (const field of allowedFields) {
+    for (const field of textFields) {
       if (Object.prototype.hasOwnProperty.call(req.body, field)) {
-        scrim[field] = req.body[field];
+        if (typeof req.body[field] !== 'string') {
+          return res.status(400).json({
+            success: false,
+            message: `${field} must be text.`
+          });
+        }
+        scrim[field] = req.body[field].trim();
       }
     }
 
-    if (typeof scrim.title !== 'string' || !scrim.title.trim()) {
+    for (const field of dateFields) {
+      if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+        scrim[field] = new Date(req.body[field]);
+      }
+    }
+
+    if (!scrim.title) {
       return res.status(400).json({
         success: false,
         message: 'Scrim title is required.'
       });
     }
 
-    const startDate = new Date(scrim.startsAt);
-    const openingDate = new Date(scrim.registrationOpensAt);
-    const closingDate = new Date(scrim.registrationClosesAt);
+    const dateError = validateScrimDates(
+      new Date(scrim.startsAt),
+      new Date(scrim.registrationOpensAt),
+      new Date(scrim.registrationClosesAt)
+    );
 
-    if (
-      isNaN(startDate.getTime()) ||
-      isNaN(openingDate.getTime()) ||
-      isNaN(closingDate.getTime())
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please provide valid dates.'
-      });
+    if (dateError) {
+      return res.status(400).json({ success: false, message: dateError });
     }
 
-    if (openingDate >= closingDate) {
+    if (new Date(scrim.startsAt) <= new Date()) {
       return res.status(400).json({
         success: false,
-        message: 'Registration closing time must be after opening time.'
+        message: 'Scrim start time must be in the future.'
       });
     }
-
-    if (closingDate > startDate) {
-      return res.status(400).json({
-        success: false,
-        message: 'Registration must close before the scrim starts.'
-      });
-    }
-
-    if (openingDate >= startDate) {
-      return res.status(400).json({
-        success: false,
-        message: 'Registration must open before the scrim starts.'
-      });
-    }
-
-    scrim.title = scrim.title.trim();
 
     await scrim.save();
+    await scrim.populate('createdBy', 'username');
 
     return res.status(200).json({
       success: true,
       message: 'Scrim updated successfully.',
-      scrim
+      scrim: withComputedStatus(scrim)
     });
 
   } catch (error) {
@@ -433,9 +467,159 @@ const updateScrim = async (req, res) => {
 };
 
 
+// @desc    Mark a scrim as COMPLETED or CANCELLED
+// @route   PATCH /api/scrims/:id/status
+// @access  Private - Creator only
+const updateScrimStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid scrim ID.'
+      });
+    }
+
+    if (!['COMPLETED', 'CANCELLED'].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Status must be COMPLETED or CANCELLED.'
+      });
+    }
+
+    const scrim = await Scrim.findById(id);
+
+    if (!scrim) {
+      return res.status(404).json({
+        success: false,
+        message: 'Scrim not found.'
+      });
+    }
+
+    if (!isCreator(scrim, req.user)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the creator can change this scrim status.'
+      });
+    }
+
+    const current = computeScrimStatus(scrim);
+
+    if (TERMINAL_STATUSES.includes(current)) {
+      return res.status(400).json({
+        success: false,
+        message: `This scrim is already ${current.toLowerCase()}.`
+      });
+    }
+
+    if (status === 'COMPLETED' && current !== 'IN_PROGRESS') {
+      return res.status(400).json({
+        success: false,
+        message: 'A scrim can only be completed after it has started.'
+      });
+    }
+
+    scrim.status = status;
+    await scrim.save();
+    await scrim.populate('createdBy', 'username');
+
+    return res.status(200).json({
+      success: true,
+      message: `Scrim marked as ${status.toLowerCase()}.`,
+      scrim: withComputedStatus(scrim)
+    });
+
+  } catch (error) {
+    console.error('Update Scrim Status Error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while updating scrim status.'
+    });
+  }
+};
+
+
+// @desc    Delete a scrim and all of its registrations
+// @route   DELETE /api/scrims/:id
+// @access  Private - Creator only
+const deleteScrim = async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid scrim ID.'
+    });
+  }
+
+  const session = await mongoose.startSession();
+
+  try {
+    let removedRegistrations = 0;
+
+    await session.withTransaction(async () => {
+      const scrim = await Scrim.findById(id).session(session);
+
+      if (!scrim) {
+        throw new Error('SCRIM_NOT_FOUND');
+      }
+
+      if (!isCreator(scrim, req.user)) {
+        throw new Error('NOT_CREATOR');
+      }
+
+      const removed = await ScrimRegistration.deleteMany(
+        { scrim: scrim._id },
+        { session }
+      );
+
+      removedRegistrations = removed.deletedCount || 0;
+
+      await Scrim.deleteOne({ _id: scrim._id }, { session });
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Scrim deleted successfully.',
+      removedRegistrations
+    });
+
+  } catch (error) {
+    if (error.message === 'SCRIM_NOT_FOUND') {
+      return res.status(404).json({
+        success: false,
+        message: 'Scrim not found.'
+      });
+    }
+
+    if (error.message === 'NOT_CREATOR') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the creator can delete this scrim.'
+      });
+    }
+
+    console.error('Delete Scrim Error:', error);
+
+    return res.status(500).json({
+      success: false,
+      message: 'Server error while deleting scrim.'
+    });
+
+  } finally {
+    await session.endSession();
+  }
+};
+
+
 module.exports = {
   createScrim,
   getAllScrims,
   getScrimById,
-  updateScrim
+  updateScrim,
+  updateScrimStatus,
+  deleteScrim
 };

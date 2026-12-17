@@ -1,7 +1,7 @@
-
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 
 const authRoutes = require('./routes/authRoutes');
 const playerProfileRoutes = require('./routes/playerProfileRoutes');
@@ -41,6 +41,12 @@ const allowedOrigins = (
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// Set TRUST_PROXY=1 when running behind a reverse proxy (Render, Railway, Nginx...)
+// so rate limiting sees the real client IP.
+if (process.env.TRUST_PROXY) {
+  app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+}
+
 // Security middleware
 app.disable('x-powered-by');
 app.use(helmet());
@@ -51,11 +57,32 @@ app.use(cors({
       return callback(null, true);
     }
 
-    return callback(
-      new Error('This origin is not allowed by CORS.')
-    );
+    const error = new Error('This origin is not allowed by CORS.');
+    error.statusCode = 403;
+    return callback(error);
   }
 }));
+
+// Rate limiting
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 600,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests. Please try again later.' }
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many login attempts. Please try again in a few minutes.' }
+});
+
+app.use('/api', apiLimiter);
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
 
 // Parse incoming JSON requests
 app.use(express.json({ limit: '20kb' }));

@@ -1,4 +1,3 @@
-
 import {
   LayoutDashboard,
   Users,
@@ -26,7 +25,20 @@ import {
 
 import FindSquads from '../components/squads/FindSquads';
 import MySquad from '../components/squads/MySquad';
-import { getScrims, createScrim, registerForScrim, updateScrim } from '../services/scrimServices';
+import MyRegistrations from '../components/scrims/MyRegistrations';
+import ScrimResults from '../components/scrims/ScrimResults';
+import {
+  getScrims,
+  createScrim,
+  registerForScrim,
+  updateScrim,
+  deleteScrim,
+  updateScrimStatus,
+  getScrimRegistrations,
+  cancelScrimRegistration,
+  reviewScrimRegistration,
+  getMyRegistrations,
+} from '../services/scrimServices';
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -78,6 +90,11 @@ function Dashboard() {
   const [scrimSquads, setScrimSquads] = useState([]);
   const [selectedScrimSquadId, setSelectedScrimSquadId] = useState('');
   const [scrimJoinOptionsLoading, setScrimJoinOptionsLoading] = useState(false);
+  const [scrimFilter, setScrimFilter] = useState('ALL');
+  const [notifCount, setNotifCount] = useState(0);
+  const [scrimRegistrations, setScrimRegistrations] = useState([]);
+  const [scrimIsHost, setScrimIsHost] = useState(false);
+  const [hostBusy, setHostBusy] = useState(false);
   const [showEditScrim, setShowEditScrim] = useState(false);
   const [editingScrim, setEditingScrim] = useState(false);
   const [editScrimError, setEditScrimError] = useState('');
@@ -127,6 +144,7 @@ function Dashboard() {
     { name: 'Find Players', icon: UserRoundSearch },
     { name: 'Find Squads', icon: Users },
     { name: 'Scrims', icon: Trophy },
+    { name: 'My Registrations', icon: CheckCircle2 },
     { name: 'My Squad', icon: Shield },
     { name: 'Profile', icon: UserCircle },
   ];
@@ -212,6 +230,9 @@ function Dashboard() {
     setScrimJoinSuccess('');
     setScrimPartnerId('');
     setSelectedScrimSquadId('');
+    setScrimRegistrations([]);
+    setScrimIsHost(false);
+    loadScrimRegistrations(scrim._id);
   }
 
   function toLocalDateTimeInput(value) {
@@ -254,7 +275,7 @@ function Dashboard() {
       setEditingScrim(true);
       setEditScrimError('');
       setEditScrimSuccess('');
-      const payload = { ...editScrimForm, startsAt: startsAt.toISOString(), registrationOpensAt: opensAt.toISOString(), registrationClosesAt: closesAt.toISOString() };
+      const payload = { title: editScrimForm.title, description: editScrimForm.description, map: editScrimForm.map, region: editScrimForm.region, startsAt: startsAt.toISOString(), registrationOpensAt: opensAt.toISOString(), registrationClosesAt: closesAt.toISOString() };
       const response = await updateScrim(selectedScrim._id, payload, token);
       const updated = response.scrim || response.data?.scrim || response.data || { ...selectedScrim, ...payload };
       setSelectedScrim(updated);
@@ -266,6 +287,140 @@ function Dashboard() {
       setEditScrimError(error.message || 'Unable to update scrim.');
     } finally {
       setEditingScrim(false);
+    }
+  }
+
+  // Notification badge: pending requests on my scrims + status changes on my registrations.
+  async function refreshNotifications() {
+    const token = localStorage.getItem('squadup_token');
+    if (!token) return;
+
+    try {
+      const data = await getMyRegistrations(token);
+      const keys = (data.registrations || []).map((reg) => `${reg._id}:${reg.status}`);
+
+      let seen = null;
+      try { seen = JSON.parse(localStorage.getItem('squadup_seen_regs')); } catch { seen = null; }
+
+      if (!Array.isArray(seen)) {
+        // First run: treat everything that exists now as already seen.
+        localStorage.setItem('squadup_seen_regs', JSON.stringify(keys));
+        seen = keys;
+      }
+
+      const changed = keys.filter((key) => !seen.includes(key) && !key.endsWith(':PENDING')).length;
+      const hostPending = (data.hostPending || []).reduce((total, item) => total + item.count, 0);
+      setNotifCount(changed + hostPending);
+    } catch {
+      // Notifications are best-effort; ignore network errors.
+    }
+  }
+
+  // Called when the My Registrations tab has loaded: mark statuses as seen.
+  function handleRegsLoaded(data) {
+    const keys = (data.registrations || []).map((reg) => `${reg._id}:${reg.status}`);
+    localStorage.setItem('squadup_seen_regs', JSON.stringify(keys));
+    const hostPending = (data.hostPending || []).reduce((total, item) => total + item.count, 0);
+    setNotifCount(hostPending);
+  }
+
+  function getCurrentUserId() {
+    try {
+      const me = JSON.parse(localStorage.getItem('squadup_user') || '{}');
+      return me._id || me.id || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function loadScrimRegistrations(scrimId) {
+    const token = localStorage.getItem('squadup_token');
+    if (!token || !scrimId) return;
+    try {
+      const data = await getScrimRegistrations(scrimId, token);
+      setScrimRegistrations(data.registrations || []);
+      setScrimIsHost(Boolean(data.isHost));
+    } catch {
+      setScrimRegistrations([]);
+      setScrimIsHost(false);
+    }
+  }
+
+  async function handleDeleteScrim() {
+    if (!selectedScrim?._id) return;
+    const ok = window.confirm(`Delete "${selectedScrim.title}"? All registrations will be removed too. This cannot be undone.`);
+    if (!ok) return;
+    const token = localStorage.getItem('squadup_token');
+    if (!token) { setScrimJoinError('Your session has expired. Please log in again.'); return; }
+    try {
+      setHostBusy(true);
+      setScrimJoinError('');
+      await deleteScrim(selectedScrim._id, token);
+      setScrims((current) => current.filter((item) => item._id !== selectedScrim._id));
+      setSelectedScrim(null);
+      setScrimRefresh((value) => value + 1);
+    } catch (error) {
+      setScrimJoinError(error.message || 'Unable to delete scrim.');
+    } finally {
+      setHostBusy(false);
+    }
+  }
+
+  async function handleScrimStatus(status) {
+    if (!selectedScrim?._id) return;
+    const label = status === 'CANCELLED' ? 'cancel' : 'complete';
+    if (!window.confirm(`Mark this scrim as ${label}d?`)) return;
+    const token = localStorage.getItem('squadup_token');
+    if (!token) { setScrimJoinError('Your session has expired. Please log in again.'); return; }
+    try {
+      setHostBusy(true);
+      setScrimJoinError('');
+      const response = await updateScrimStatus(selectedScrim._id, status, token);
+      if (response.scrim) setSelectedScrim((current) => ({ ...current, status: response.scrim.status }));
+      setScrimJoinSuccess(response.message || 'Scrim updated.');
+      setScrimRefresh((value) => value + 1);
+    } catch (error) {
+      setScrimJoinError(error.message || 'Unable to update scrim status.');
+    } finally {
+      setHostBusy(false);
+    }
+  }
+
+  async function handleReviewRegistration(registrationId, action) {
+    if (!selectedScrim?._id) return;
+    if (action === 'REJECT' && !window.confirm('Reject this registration?')) return;
+    const token = localStorage.getItem('squadup_token');
+    if (!token) { setScrimJoinError('Your session has expired. Please log in again.'); return; }
+    try {
+      setHostBusy(true);
+      setScrimJoinError('');
+      const response = await reviewScrimRegistration(selectedScrim._id, registrationId, action, token);
+      setScrimJoinSuccess(response.message || 'Registration updated.');
+      await loadScrimRegistrations(selectedScrim._id);
+      setScrimRefresh((value) => value + 1);
+    } catch (error) {
+      setScrimJoinError(error.message || 'Unable to update registration.');
+    } finally {
+      setHostBusy(false);
+    }
+  }
+
+  async function handleCancelMyRegistration(registrationId) {
+    if (!selectedScrim?._id) return;
+    if (!window.confirm('Cancel this registration?')) return;
+    const token = localStorage.getItem('squadup_token');
+    if (!token) { setScrimJoinError('Your session has expired. Please log in again.'); return; }
+    try {
+      setHostBusy(true);
+      setScrimJoinError('');
+      const response = await cancelScrimRegistration(selectedScrim._id, registrationId, token);
+      setScrimJoinSuccess(response.message || 'Registration cancelled.');
+      await loadScrimRegistrations(selectedScrim._id);
+      setScrimRefresh((value) => value + 1);
+    } catch (error) {
+      setScrimJoinError(error.message || 'Unable to cancel registration.');
+    } finally {
+      setHostBusy(false);
     }
   }
 
@@ -301,6 +456,7 @@ function Dashboard() {
       setScrimJoinSuccess('');
       const result = await registerForScrim(selectedScrim._id, payload, token);
       setScrimJoinSuccess(result.message || `Registration ${result.registration?.status?.toLowerCase() || 'submitted'} successfully.`);
+      await loadScrimRegistrations(selectedScrim._id);
       setScrimRefresh((value) => value + 1);
     } catch (error) {
       setScrimJoinError(error.message || 'Unable to register for this scrim.');
@@ -341,6 +497,14 @@ function Dashboard() {
     return () => { active = false; };
   }, [selectedScrim]);
 
+  // Poll for notifications every minute and after any scrim action.
+  useEffect(() => {
+    refreshNotifications();
+    const interval = setInterval(refreshNotifications, 60000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrimRefresh]);
+
   // Fetch real scrims from MongoDB
   useEffect(() => {
     let isMounted = true;
@@ -350,11 +514,21 @@ function Dashboard() {
         setLoadingScrims(true);
         setScrimsError('');
 
-        const data = await getScrims({ page: 1, limit: 20 });
+        const filters = { page: 1, limit: 20 };
+        if (scrimFilter === 'MINE') {
+          const myId = getCurrentUserId();
+          if (myId) filters.createdBy = myId;
+        }
+        const data = await getScrims(filters);
         const scrimList = Array.isArray(data.scrims) ? data.scrims : [];
 
         if (isMounted) {
           setScrims(scrimList);
+          setSelectedScrim((current) => {
+            if (!current) return current;
+            const fresh = scrimList.find((item) => item._id === current._id);
+            return fresh ? { ...current, ...fresh } : current;
+          });
         }
       } catch (error) {
         console.error('Scrim fetch error:', error);
@@ -372,7 +546,7 @@ function Dashboard() {
     return () => {
       isMounted = false;
     };
-  }, [scrimRefresh]);
+  }, [scrimRefresh, scrimFilter]);
 
   // Fetch real squads from MongoDB for the dashboard discovery section
   useEffect(() => {
@@ -665,9 +839,18 @@ function Dashboard() {
               />
             </div>
 
-            <button className="relative rounded-full p-2 text-gray-300 hover:bg-white/5">
+            <button
+              type="button"
+              onClick={() => changeTab('My Registrations')}
+              title={notifCount > 0 ? `${notifCount} update(s)` : 'No new updates'}
+              className="relative rounded-full p-2 text-gray-300 hover:bg-white/5"
+            >
               <Bell size={20} />
-              <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-purple-500" />
+              {notifCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple-500 px-1 text-[9px] font-black text-white">
+                  {notifCount > 9 ? '9+' : notifCount}
+                </span>
+              )}
             </button>
 
             <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2 py-2 md:px-3">
@@ -878,6 +1061,8 @@ function Dashboard() {
                 error={scrimsError}
                 onRetry={() => setScrimRefresh((current) => current + 1)}
                 onView={openScrimDetails}
+                scrimFilter={scrimFilter}
+                onFilterChange={setScrimFilter}
                 onCreateScrim={handleCreateScrim}
                 creatingScrim={creatingScrim}
                 createScrimError={createScrimError}
@@ -1071,10 +1256,20 @@ function Dashboard() {
               error={scrimsError}
               onRetry={() => setScrimRefresh((current) => current + 1)}
               onView={openScrimDetails}
+              scrimFilter={scrimFilter}
+              onFilterChange={setScrimFilter}
               onCreateScrim={handleCreateScrim}
               creatingScrim={creatingScrim}
               createScrimError={createScrimError}
               createScrimSuccess={createScrimSuccess}
+            />
+          )}
+
+          {activeTab === 'My Registrations' && (
+            <MyRegistrations
+              onOpenScrim={openScrimDetails}
+              onLoaded={handleRegsLoaded}
+              refreshKey={scrimRefresh}
             />
           )}
 
@@ -1093,7 +1288,7 @@ function Dashboard() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-300">{selectedScrim.game} · {selectedScrim.mode}</span>
-                <h2 className="mt-3 text-2xl font-black">{selectedScrim.title}</h2>
+                <h2 className="mt-3 text-2xl font-black">{selectedScrim.title}{selectedScrim.scrimNumber ? <span className="ml-2 text-sm font-semibold text-gray-500">#{selectedScrim.scrimNumber}</span> : null}</h2>
                 <p className="mt-1 text-sm text-gray-400">{selectedScrim.region || 'Region not specified'} · {selectedScrim.map || 'Map not specified'}</p>
               </div>
               <button onClick={() => setSelectedScrim(null)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
@@ -1131,19 +1326,76 @@ function Dashboard() {
             {selectedScrim.mode === 'SQUAD' && !scrimJoinOptionsLoading && scrimSquads.filter((squad) => { let me = {}; try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; } const ownerId = typeof squad.owner === 'string' ? squad.owner : squad.owner?._id; return squad.game === selectedScrim.game && ownerId === (me._id || me.id) && (squad.members?.length || 0) === 4; }).length === 0 && <p className="mt-3 text-xs text-yellow-300">No full squad for this game found in your account. Create or complete a squad you own first.</p>}
             {scrimJoinError && <p className="mt-4 text-sm text-red-400">{scrimJoinError}</p>}
             {scrimJoinSuccess && <p className="mt-4 text-sm text-green-400">{scrimJoinSuccess}</p>}
-            <div className="mt-6 flex flex-wrap gap-3">
-              {(() => {
-                let me = {};
-                try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
-                const creatorId = typeof selectedScrim.createdBy === 'string' ? selectedScrim.createdBy : selectedScrim.createdBy?._id;
-                const currentUserId = me._id || me.id;
-                const canEdit = Boolean(creatorId && currentUserId && creatorId.toString() === currentUserId.toString()) && !['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(selectedScrim.status);
-                return canEdit ? <button onClick={openEditScrim} className="rounded-xl border border-purple-400/40 px-5 py-3 text-sm font-bold text-purple-200 hover:bg-purple-500/10">Edit Scrim</button> : null;
-              })()}
-              <button onClick={handleJoinScrim} disabled={scrimJoinBusy || scrimJoinOptionsLoading || selectedScrim.status !== 'REGISTRATION_OPEN'} className="flex-1 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50">{scrimJoinBusy ? 'Registering...' : 'Join Scrim'}</button>
-              <button onClick={() => setSelectedScrim(null)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300">Close</button>
-            </div>
-            {selectedScrim.status !== 'REGISTRATION_OPEN' && <p className="mt-3 text-xs text-yellow-300">Registration is not currently open for this scrim.</p>}
+            {(() => {
+              const myId = getCurrentUserId();
+              const myRegs = scrimRegistrations.filter((reg) => (reg.players || []).some((player) => (player._id || player) === myId));
+              const alreadyRegistered = myRegs.length > 0;
+              const creatorId = typeof selectedScrim.createdBy === 'string' ? selectedScrim.createdBy : selectedScrim.createdBy?._id;
+              const isCreator = Boolean(creatorId && myId && creatorId.toString() === myId.toString());
+              const status = selectedScrim.status;
+              const canEdit = isCreator && !['CANCELLED', 'COMPLETED', 'IN_PROGRESS'].includes(status);
+              const regLabel = (reg) => reg.squad?.squadName || (reg.players || []).map((player) => player.username || 'Player').join(' + ');
+              return (
+                <>
+                  {alreadyRegistered && !isCreator && (
+                    <div className="mt-5 rounded-xl border border-green-400/20 bg-green-500/5 p-4 text-xs text-gray-300">
+                      {myRegs.map((reg) => (
+                        <div key={reg._id} className="flex items-center justify-between gap-3">
+                          <span>Your registration: <span className="font-bold text-green-300">{reg.status === 'CONFIRMED' ? `Confirmed · Slot #${reg.slotNumber}` : reg.status === 'PENDING' ? 'Pending · waiting for host approval' : reg.status === 'REJECTED' ? 'Rejected by host' : 'Waitlisted'}</span>{reg.checkedInAt ? ' · Checked in' : ''}</span>
+                          {reg.status !== 'REJECTED' && <button disabled={hostBusy} onClick={() => handleCancelMyRegistration(reg._id)} className="rounded-lg border border-red-400/40 px-3 py-1.5 font-bold text-red-300 hover:bg-red-500/10 disabled:opacity-50">Cancel</button>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {isCreator && (
+                    <div className="mt-5 rounded-xl border border-purple-400/20 bg-white/5 p-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-purple-200">Host panel · Registrations ({scrimRegistrations.length}) · Pending ({scrimRegistrations.filter((reg) => reg.status === 'PENDING').length})</h3>
+                        <button onClick={() => loadScrimRegistrations(selectedScrim._id)} className="text-xs text-gray-400 hover:text-white">Refresh</button>
+                      </div>
+                      {scrimRegistrations.length === 0 ? (
+                        <p className="mt-3 text-xs text-gray-400">No registrations yet.</p>
+                      ) : (
+                        <div className="mt-3 max-h-56 space-y-2 overflow-y-auto pr-1">
+                          {scrimRegistrations.map((reg) => (
+                            <div key={reg._id} className="flex items-center justify-between gap-3 rounded-lg bg-[#17151A] px-3 py-2 text-xs">
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-white">{regLabel(reg)}</p>
+                                <p className="text-gray-400">{reg.status === 'CONFIRMED' ? `Slot #${reg.slotNumber}` : reg.status === 'PENDING' ? 'Pending approval' : 'Waitlisted'}{reg.checkedInAt ? ' · Checked in' : ''}</p>
+                              </div>
+                              <div className="flex shrink-0 gap-2">
+                                {reg.status !== 'CONFIRMED' && (
+                                  <button disabled={hostBusy} onClick={() => handleReviewRegistration(reg._id, 'ACCEPT')} className="rounded-md bg-green-600 px-2 py-1 font-bold text-white hover:bg-green-500 disabled:opacity-50">Accept</button>
+                                )}
+                                {reg.status === 'CONFIRMED' && (
+                                  <button disabled={hostBusy} onClick={() => handleReviewRegistration(reg._id, reg.checkedInAt ? 'UNDO_CHECK_IN' : 'CHECK_IN')} className="rounded-md border border-green-400/40 px-2 py-1 font-bold text-green-300 hover:bg-green-500/10 disabled:opacity-50">{reg.checkedInAt ? 'Undo' : 'Check in'}</button>
+                                )}
+                                <button disabled={hostBusy} onClick={() => handleReviewRegistration(reg._id, 'REJECT')} className="rounded-md border border-red-400/40 px-2 py-1 font-bold text-red-300 hover:bg-red-500/10 disabled:opacity-50">Reject</button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {status === 'IN_PROGRESS' && <button disabled={hostBusy} onClick={() => handleScrimStatus('COMPLETED')} className="rounded-lg border border-green-400/40 px-3 py-2 text-xs font-bold text-green-300 hover:bg-green-500/10 disabled:opacity-50">Mark Completed</button>}
+                        {!['CANCELLED', 'COMPLETED'].includes(status) && <button disabled={hostBusy} onClick={() => handleScrimStatus('CANCELLED')} className="rounded-lg border border-yellow-400/40 px-3 py-2 text-xs font-bold text-yellow-300 hover:bg-yellow-500/10 disabled:opacity-50">Cancel Scrim</button>}
+                      </div>
+                    </div>
+                  )}
+
+                  <ScrimResults scrim={selectedScrim} isHost={isCreator} registrations={scrimRegistrations} />
+
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    {canEdit && <button onClick={openEditScrim} className="rounded-xl border border-purple-400/40 px-5 py-3 text-sm font-bold text-purple-200 hover:bg-purple-500/10">Edit Scrim</button>}
+                    {isCreator && <button disabled={hostBusy} onClick={handleDeleteScrim} className="rounded-xl border border-red-400/40 px-5 py-3 text-sm font-bold text-red-300 hover:bg-red-500/10 disabled:opacity-50">{hostBusy ? 'Please wait...' : 'Delete Scrim'}</button>}
+                    <button onClick={handleJoinScrim} disabled={scrimJoinBusy || scrimJoinOptionsLoading || status !== 'REGISTRATION_OPEN' || alreadyRegistered} className="flex-1 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50">{scrimJoinBusy ? 'Registering...' : myRegs.some((reg) => reg.status === 'REJECTED') ? 'Rejected by Host' : alreadyRegistered ? 'Request Sent' : 'Request to Join'}</button>
+                    <button onClick={() => setSelectedScrim(null)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300">Close</button>
+                  </div>
+                  {status !== 'REGISTRATION_OPEN' && <p className="mt-3 text-xs text-yellow-300">Registration is not currently open for this scrim.</p>}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -1157,14 +1409,14 @@ function Dashboard() {
               <button type="button" disabled={editingScrim} onClick={() => setShowEditScrim(false)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-xs font-semibold text-gray-300">Scrim Title<input required maxLength={100} value={editScrimForm.title} onChange={(e) => setEditScrimForm((v) => ({ ...v, title: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
-              <label className="text-xs font-semibold text-gray-300">Map<input required value={editScrimForm.map} onChange={(e) => setEditScrimForm((v) => ({ ...v, map: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Scrim Title<input required maxLength={80} value={editScrimForm.title} onChange={(e) => setEditScrimForm((v) => ({ ...v, title: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Map<input value={editScrimForm.map} onChange={(e) => setEditScrimForm((v) => ({ ...v, map: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
               <label className="text-xs font-semibold text-gray-300">Region<input value={editScrimForm.region} onChange={(e) => setEditScrimForm((v) => ({ ...v, region: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
               <label className="text-xs font-semibold text-gray-300">Scrim Starts At<input type="datetime-local" required value={editScrimForm.startsAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, startsAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
               <label className="text-xs font-semibold text-gray-300">Registration Opens<input type="datetime-local" required value={editScrimForm.registrationOpensAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationOpensAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
               <label className="text-xs font-semibold text-gray-300">Registration Closes<input type="datetime-local" required value={editScrimForm.registrationClosesAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationClosesAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
             </div>
-            <label className="mt-4 block text-xs font-semibold text-gray-300">Description<textarea rows={4} maxLength={1000} value={editScrimForm.description} onChange={(e) => setEditScrimForm((v) => ({ ...v, description: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+            <label className="mt-4 block text-xs font-semibold text-gray-300">Description<textarea rows={4} maxLength={500} value={editScrimForm.description} onChange={(e) => setEditScrimForm((v) => ({ ...v, description: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
             <p className="mt-3 text-[11px] text-gray-500">Game, mode and slot capacity cannot be changed after creation.</p>
             {editScrimError && <p className="mt-3 text-sm text-red-400">{editScrimError}</p>}
             {editScrimSuccess && <p className="mt-3 text-sm text-green-400">{editScrimSuccess}</p>}
@@ -1376,7 +1628,7 @@ function Stat({ icon, value, label }) {
 
 
 // SCRIMS
-function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, creatingScrim, createScrimError, createScrimSuccess }) {
+function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = 'ALL', onFilterChange = () => {}, onCreateScrim, creatingScrim, createScrimError, createScrimSuccess }) {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
@@ -1489,6 +1741,19 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, 
         </button>
       </div>
 
+      <div className="mb-4 flex gap-2">
+        {[['ALL', 'All Scrims'], ['MINE', 'My Scrims']].map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onFilterChange(value)}
+            className={`rounded-lg px-4 py-2 text-xs font-bold transition ${scrimFilter === value ? 'bg-purple-600 text-white' : 'border border-white/10 text-gray-300 hover:bg-white/5'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {showCreateForm && (
         <form onSubmit={submitScrim} className="mb-6 rounded-2xl border border-purple-400/20 bg-[#242127] p-5 md:p-6">
           <div className="mb-5">
@@ -1498,7 +1763,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, 
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-xs font-semibold text-gray-300">Scrim Title
-              <input name="title" value={form.title} onChange={updateForm} required maxLength={100} placeholder="e.g. SquadUp Weekend Scrim" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+              <input name="title" value={form.title} onChange={updateForm} required maxLength={80} placeholder="e.g. SquadUp Weekend Scrim" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
             </label>
             <label className="text-xs font-semibold text-gray-300">Game
               <select name="game" value={form.game} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
@@ -1528,7 +1793,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, 
           </div>
 
           <label className="mt-4 block text-xs font-semibold text-gray-300">Description (optional)
-            <textarea name="description" value={form.description} onChange={updateForm} rows={3} maxLength={1000} placeholder="Rules, match format, and other details..." className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+            <textarea name="description" value={form.description} onChange={updateForm} rows={3} maxLength={500} placeholder="Rules, match format, and other details..." className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
           </label>
 
           <p className="mt-3 text-xs text-gray-500">Maximum capacity: <span className="font-bold text-purple-300">{slotLimits[form.mode]} {form.mode === 'SOLO' ? 'players' : 'team registrations'}</span>. Capacity is set automatically based on mode.</p>
@@ -1563,7 +1828,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, 
       ) : scrims.length === 0 ? (
         <div className="rounded-2xl border border-white/10 bg-[#242127] py-12 text-center">
           <Trophy className="mx-auto text-gray-500" size={30} />
-          <p className="mt-3 text-sm text-gray-400">No scrims have been published yet.</p>
+          <p className="mt-3 text-sm text-gray-400">{scrimFilter === 'MINE' ? 'You have not created any scrims yet.' : 'No scrims have been published yet.'}</p>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -1577,9 +1842,16 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, onCreateScrim, 
                   <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-purple-300">
                     {scrim.game} {scrim.mode}
                   </span>
-                  <h3 className="mt-3 text-lg font-bold">{scrim.title}</h3>
+                  {(() => {
+                    let me = {};
+                    try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
+                    const creatorId = typeof scrim.createdBy === 'string' ? scrim.createdBy : scrim.createdBy?._id;
+                    const mine = Boolean(creatorId && (me._id || me.id) && creatorId.toString() === (me._id || me.id).toString());
+                    return mine ? <span className="ml-2 rounded-md bg-green-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-green-300">YOUR SCRIM</span> : null;
+                  })()}
+                  <h3 className="mt-3 text-lg font-bold">{scrim.title}{scrim.scrimNumber ? <span className="ml-2 text-xs font-semibold text-gray-500">#{scrim.scrimNumber}</span> : null}</h3>
                   <p className="mt-1 text-xs text-gray-400">
-                    {scrim.region || 'Region not specified'}
+                    {scrim.region || 'Region not specified'}{scrim.createdBy?.username ? ` · by ${scrim.createdBy.username}` : ''}
                   </p>
                 </div>
 

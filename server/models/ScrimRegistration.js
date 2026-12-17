@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const scrimRegistrationSchema = new mongoose.Schema(
@@ -50,12 +49,13 @@ const scrimRegistrationSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: [
+        'PENDING',
         'CONFIRMED',
         'WAITLISTED',
         'CANCELLED',
         'REJECTED'
       ],
-      default: 'WAITLISTED',
+      default: 'PENDING',
       index: true
     },
 

@@ -1,4 +1,3 @@
-
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -98,6 +97,58 @@ export async function cancelScrimRegistration(
     {
       method: 'DELETE',
     },
+    token
+  );
+}
+
+// Delete a scrim (creator only)
+export async function deleteScrim(scrimId, token) {
+  return scrimRequest(`/scrims/${scrimId}`, { method: 'DELETE' }, token);
+}
+
+// Mark a scrim COMPLETED or CANCELLED (creator only)
+export async function updateScrimStatus(scrimId, status, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}/status`,
+    { method: 'PATCH', body: JSON.stringify({ status }) },
+    token
+  );
+}
+
+// Creator gets all registrations, other users only their own
+export async function getScrimRegistrations(scrimId, token) {
+  return scrimRequest(`/scrims/${scrimId}/registrations`, {}, token);
+}
+
+// Creator: CHECK_IN, UNDO_CHECK_IN or REJECT a registration
+export async function reviewScrimRegistration(
+  scrimId,
+  registrationId,
+  action,
+  token
+) {
+  return scrimRequest(
+    `/scrims/${scrimId}/registrations/${registrationId}`,
+    { method: 'PATCH', body: JSON.stringify({ action }) },
+    token
+  );
+}
+
+// Logged-in player's registrations + pending requests on scrims they host
+export async function getMyRegistrations(token) {
+  return scrimRequest('/scrims/my/registrations', {}, token);
+}
+
+// Public leaderboard of a scrim
+export async function getScrimLeaderboard(scrimId) {
+  return scrimRequest(`/scrims/${scrimId}/leaderboard`);
+}
+
+// Creator saves results: [{ registrationId, placement, kills }]
+export async function saveScrimResults(scrimId, results, token) {
+  return scrimRequest(
+    `/scrims/${scrimId}/results`,
+    { method: 'PUT', body: JSON.stringify({ results }) },
     token
   );
 }
