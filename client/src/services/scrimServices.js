@@ -138,18 +138,33 @@ export async function getScrimRegistrations(scrimId, token) {
   );
 }
 
-// Review registration (host accepts/rejects)
+// Review registration (host accepts/rejects/checks in)
 export async function reviewScrimRegistration(
   scrimId,
   registrationId,
   reviewData,
   token
 ) {
+  // Dashboard currently passes action as a string.
+  // Backend expects an object containing the action property.
+  const payload =
+    typeof reviewData === 'string'
+      ? { action: reviewData }
+      : reviewData;
+
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    typeof payload.action !== 'string'
+  ) {
+    throw new Error('Invalid registration action.');
+  }
+
   return scrimRequest(
     `/scrims/${scrimId}/registrations/${registrationId}`,
     {
       method: 'PATCH',
-      body: JSON.stringify(reviewData),
+      body: JSON.stringify(payload),
     },
     token
   );
