@@ -1,6 +1,8 @@
+
 const mongoose = require('mongoose');
 const Scrim = require('../models/Scrim');
 const ScrimRegistration = require('../models/ScrimRegistration');
+
 const {
   TERMINAL_STATUSES,
   computeScrimStatus,
@@ -8,10 +10,12 @@ const {
   statusFilter,
   escapeRegex
 } = require('../utils/scrimStatus');
+
 const { nextScrimNumber } = require('../utils/scrimNumber');
 
 const ALLOWED_GAMES = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
 const ALLOWED_MODES = ['SOLO', 'DUO', 'SQUAD'];
+
 const ALLOWED_STATUS_FILTERS = [
   'SCHEDULED',
   'REGISTRATION_OPEN',
@@ -30,15 +34,19 @@ function validateScrimDates(startDate, openingDate, closingDate) {
   ) {
     return 'Please provide valid dates.';
   }
+
   if (openingDate >= closingDate) {
     return 'Registration closing time must be after opening time.';
   }
+
   if (closingDate > startDate) {
     return 'Registration must close before the scrim starts.';
   }
+
   if (openingDate >= startDate) {
     return 'Registration must open before the scrim starts.';
   }
+
   return null;
 }
 
@@ -46,14 +54,13 @@ function isCreator(scrim, user) {
   return scrim.createdBy.toString() === user._id.toString();
 }
 
-
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-// @desc    Create a new scrim
-// @route   POST /api/scrims
-// @access  Private
+// @desc Create a new scrim
+// @route POST /api/scrims
+// @access Private
 const createScrim = async (req, res) => {
   try {
     const {
@@ -100,10 +107,17 @@ const createScrim = async (req, res) => {
     const openingDate = new Date(registrationOpensAt);
     const closingDate = new Date(registrationClosesAt);
 
-    const dateError = validateScrimDates(startDate, openingDate, closingDate);
+    const dateError = validateScrimDates(
+      startDate,
+      openingDate,
+      closingDate
+    );
 
     if (dateError) {
-      return res.status(400).json({ success: false, message: dateError });
+      return res.status(400).json({
+        success: false,
+        message: dateError
+      });
     }
 
     if (startDate <= new Date()) {
@@ -113,27 +127,32 @@ const createScrim = async (req, res) => {
       });
     }
 
-    // Anti-spam limits per user (override with env vars if needed).
+    // Host creation limits.
     const maxActive = Number(process.env.MAX_ACTIVE_SCRIMS) || 3;
     const maxPerDay = Number(process.env.MAX_SCRIMS_PER_DAY) || 5;
     const now = new Date();
 
     const [activeCount, last24hCount] = await Promise.all([
+      // Count all non-terminal scrims, including ongoing scrims.
+      // A scrim stops counting only when completed or cancelled.
       Scrim.countDocuments({
         createdBy: req.user._id,
-        status: { $nin: TERMINAL_STATUSES },
-        startsAt: { $gt: now }
+        status: { $nin: TERMINAL_STATUSES }
       }),
+
+      // Maximum five scrims created in the rolling last 24 hours.
       Scrim.countDocuments({
         createdBy: req.user._id,
-        createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) }
+        createdAt: {
+          $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000)
+        }
       })
     ]);
 
     if (activeCount >= maxActive) {
       return res.status(429).json({
         success: false,
-        message: `You can have at most ${maxActive} active scrims at a time. Delete, cancel or finish one first.`
+        message: `You can have at most ${maxActive} active scrims at a time. Complete or cancel an existing scrim first.`
       });
     }
 
@@ -185,9 +204,9 @@ const createScrim = async (req, res) => {
 };
 
 
-// @desc    Get all scrims with filters and pagination
-// @route   GET /api/scrims
-// @access  Public
+// @desc Get all scrims with filters and pagination
+// @route GET /api/scrims
+// @access Public
 const getAllScrims = async (req, res) => {
   try {
     const {
@@ -265,13 +284,19 @@ const getAllScrims = async (req, res) => {
 
       if (safeSearch) {
         filter.$or = ['title', 'description', 'map'].map((field) => ({
-          [field]: { $regex: safeSearch, $options: 'i' }
+          [field]: {
+            $regex: safeSearch,
+            $options: 'i'
+          }
         }));
 
         // Searching "1001" or "#1001" also matches the scrim number.
         const numberMatch = search.trim().match(/^#?(\d{1,9})$/);
+
         if (numberMatch) {
-          filter.$or.push({ scrimNumber: Number(numberMatch[1]) });
+          filter.$or.push({
+            scrimNumber: Number(numberMatch[1])
+          });
         }
       }
     }
@@ -281,7 +306,10 @@ const getAllScrims = async (req, res) => {
     const [scrims, totalScrims] = await Promise.all([
       Scrim.find(filter)
         .populate('createdBy', 'username')
-        .sort({ startsAt: 1, createdAt: -1 })
+        .sort({
+          startsAt: 1,
+          createdAt: -1
+        })
         .skip(skip)
         .limit(limitNumber)
         .lean(),
@@ -299,7 +327,9 @@ const getAllScrims = async (req, res) => {
         hasNextPage: pageNumber * limitNumber < totalScrims,
         hasPrevPage: pageNumber > 1
       },
-      scrims: scrims.map((scrim) => withComputedStatus(scrim, now))
+      scrims: scrims.map((scrim) =>
+        withComputedStatus(scrim, now)
+      )
     });
 
   } catch (error) {
@@ -313,9 +343,9 @@ const getAllScrims = async (req, res) => {
 };
 
 
-// @desc    Get a single scrim by ID
-// @route   GET /api/scrims/:id
-// @access  Public
+// @desc Get a single scrim by ID
+// @route GET /api/scrims/:id
+// @access Public
 const getScrimById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -354,9 +384,9 @@ const getScrimById = async (req, res) => {
 };
 
 
-// @desc    Update an existing scrim
-// @route   PATCH /api/scrims/:id
-// @access  Private - Creator only
+// @desc Update an existing scrim
+// @route PATCH /api/scrims/:id
+// @access Private - Creator only
 const updateScrim = async (req, res) => {
   try {
     const { id } = req.params;
@@ -395,8 +425,18 @@ const updateScrim = async (req, res) => {
       });
     }
 
-    const textFields = ['title', 'description', 'map', 'region'];
-    const dateFields = ['startsAt', 'registrationOpensAt', 'registrationClosesAt'];
+    const textFields = [
+      'title',
+      'description',
+      'map',
+      'region'
+    ];
+
+    const dateFields = [
+      'startsAt',
+      'registrationOpensAt',
+      'registrationClosesAt'
+    ];
 
     for (const field of textFields) {
       if (Object.prototype.hasOwnProperty.call(req.body, field)) {
@@ -406,6 +446,7 @@ const updateScrim = async (req, res) => {
             message: `${field} must be text.`
           });
         }
+
         scrim[field] = req.body[field].trim();
       }
     }
@@ -430,7 +471,10 @@ const updateScrim = async (req, res) => {
     );
 
     if (dateError) {
-      return res.status(400).json({ success: false, message: dateError });
+      return res.status(400).json({
+        success: false,
+        message: dateError
+      });
     }
 
     if (new Date(scrim.startsAt) <= new Date()) {
@@ -467,9 +511,10 @@ const updateScrim = async (req, res) => {
 };
 
 
-// @desc    Mark a scrim as COMPLETED or CANCELLED
-// @route   PATCH /api/scrims/:id/status
-// @access  Private - Creator only
+// @desc Mark a scrim as CANCELLED
+// Final completion is handled only by successful result submission.
+// @route PATCH /api/scrims/:id/status
+// @access Private - Creator only
 const updateScrimStatus = async (req, res) => {
   try {
     const { id } = req.params;
@@ -514,10 +559,11 @@ const updateScrimStatus = async (req, res) => {
       });
     }
 
-    if (status === 'COMPLETED' && current !== 'IN_PROGRESS') {
+    // A host must submit final results to complete a scrim.
+    if (status === 'COMPLETED') {
       return res.status(400).json({
         success: false,
-        message: 'A scrim can only be completed after it has started.'
+        message: 'A scrim can only be completed after the host submits final results.'
       });
     }
 
@@ -542,9 +588,9 @@ const updateScrimStatus = async (req, res) => {
 };
 
 
-// @desc    Delete a scrim and all of its registrations
-// @route   DELETE /api/scrims/:id
-// @access  Private - Creator only
+// @desc Delete a scrim and all of its registrations
+// @route DELETE /api/scrims/:id
+// @access Private - Creator only
 const deleteScrim = async (req, res) => {
   const { id } = req.params;
 
@@ -578,7 +624,10 @@ const deleteScrim = async (req, res) => {
 
       removedRegistrations = removed.deletedCount || 0;
 
-      await Scrim.deleteOne({ _id: scrim._id }, { session });
+      await Scrim.deleteOne(
+        { _id: scrim._id },
+        { session }
+      );
     });
 
     return res.status(200).json({

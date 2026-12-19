@@ -7,6 +7,8 @@ import {
   setScrimRoomCredentials
 } from '../../services/scrimServices';
 
+const CREDENTIAL_RELEASE_MINUTES = 15;
+
 function getCurrentUserId() {
   try {
     const user = JSON.parse(
@@ -33,6 +35,28 @@ function getPlayerNames(registration) {
     .join(' + ');
 }
 
+function getReleaseTime(scrim) {
+  if (!scrim?.startsAt) return null;
+
+  const startTime = new Date(scrim.startsAt).getTime();
+
+  if (Number.isNaN(startTime)) return null;
+
+  return startTime - CREDENTIAL_RELEASE_MINUTES * 60 * 1000;
+}
+
+function formatCountdown(milliseconds) {
+  const totalSeconds = Math.max(
+    0,
+    Math.floor(milliseconds / 1000)
+  );
+
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
 function ScrimMatchControl({
   scrim,
   isHost,
@@ -57,6 +81,10 @@ function ScrimMatchControl({
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
+  const [currentTime, setCurrentTime] = useState(Date.now());
+  const [checkingCredentials, setCheckingCredentials] =
+    useState(false);
+
   const userId = getCurrentUserId();
 
   const confirmedRegistrations = useMemo(
@@ -79,6 +107,15 @@ function ScrimMatchControl({
     [confirmedRegistrations, userId]
   );
 
+  const credentialsReleaseAt = getReleaseTime(scrim);
+
+  const remainingTime =
+    credentialsReleaseAt === null
+      ? 0
+      : credentialsReleaseAt - currentTime;
+
+  const credentialsReleased = remainingTime <= 0;
+
   useEffect(() => {
     const initialSlots = {};
 
@@ -91,55 +128,115 @@ function ScrimMatchControl({
     setSlotValues(initialSlots);
   }, [confirmedRegistrations]);
 
-  // Load credentials only for a confirmed team leader.
+  // Keep the countdown current.
   useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // Retrieve room credentials only for the host or a confirmed team leader.
+  async function loadCredentials(isAutomatic = false) {
     if (!scrim?._id || isHost || !isTeamLeader) {
       return;
     }
 
-    let active = true;
+    const token = localStorage.getItem('squadup_token');
 
-    async function loadCredentials() {
-      const token = localStorage.getItem('squadup_token');
-
-      if (!token) {
-        return;
-      }
-
-      try {
-        setLoadingCredentials(true);
-        setError('');
-
-        const data = await getScrimRoomCredentials(
-          scrim._id,
-          token
-        );
-
-        if (active) {
-          setCredentials(data);
-        }
-      } catch (err) {
-        if (active) {
-          const notPublished =
-            err.message?.toLowerCase().includes('not been published');
-
-          if (!notPublished) {
-            setError(err.message);
-          }
-        }
-      } finally {
-        if (active) {
-          setLoadingCredentials(false);
-        }
-      }
+    if (!token) {
+      setError('Your session has expired. Please log in again.');
+      return;
     }
 
-    loadCredentials();
+    try {
+      setLoadingCredentials(true);
+      setCheckingCredentials(true);
+      setError('');
 
-    return () => {
-      active = false;
-    };
-  }, [scrim?._id, isHost, isTeamLeader]);
+      const data = await getScrimRoomCredentials(
+        scrim._id,
+        token
+      );
+
+      setCredentials(data);
+      setMessage('');
+    } catch (err) {
+      const errorMessage = (
+        err.message || ''
+      ).toLowerCase();
+
+      const expectedWaitingResponse =
+        errorMessage.includes('15 minutes before') ||
+        errorMessage.includes('not been published');
+
+      if (!expectedWaitingResponse) {
+        setError(
+          err.message || 'Unable to retrieve room credentials.'
+        );
+      } else {
+        setCredentials(null);
+
+        if (!isAutomatic) {
+          setMessage(err.message);
+        }
+      }
+    } finally {
+      setLoadingCredentials(false);
+      setCheckingCredentials(false);
+    }
+  }
+
+  // Automatically check credentials when the release window begins.
+  useEffect(() => {
+    if (
+      !scrim?._id ||
+      isHost ||
+      !isTeamLeader ||
+      credentials ||
+      !credentialsReleased
+    ) {
+      return;
+    }
+
+    loadCredentials(true);
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    scrim?._id,
+    isHost,
+    isTeamLeader,
+    credentialsReleased,
+    credentials
+  ]);
+
+  // Check periodically after release in case the host publishes later.
+  useEffect(() => {
+    if (
+      !scrim?._id ||
+      isHost ||
+      !isTeamLeader ||
+      !credentialsReleased ||
+      credentials
+    ) {
+      return;
+    }
+
+    const retryTimer = setInterval(() => {
+      loadCredentials(true);
+    }, 30000);
+
+    return () => clearInterval(retryTimer);
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    scrim?._id,
+    isHost,
+    isTeamLeader,
+    credentialsReleased,
+    credentials
+  ]);
 
   async function handlePublishCredentials(event) {
     event.preventDefault();
@@ -283,8 +380,9 @@ function ScrimMatchControl({
             </form>
 
             <p className="mt-2 text-[10px] text-gray-500">
-              Credentials will only be accessible to the host
-              and confirmed team leaders.
+              Credentials are encrypted and can only be retrieved
+              by the host and confirmed team leaders during the
+              release window.
             </p>
           </div>
 
@@ -354,13 +452,14 @@ function ScrimMatchControl({
       {/* TEAM LEADER VIEW */}
       {!isHost && (
         <div className="mt-4">
-          {loadingCredentials ? (
+          {loadingCredentials && (
             <p className="text-xs text-gray-400">
-              Loading room credentials...
+              Checking room credentials...
             </p>
-          ) : credentials ? (
-            <div className="grid gap-3 sm:grid-cols-2">
+          )}
 
+          {!loadingCredentials && credentials && (
+            <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg bg-[#17151A] p-3">
                 <p className="text-[10px] uppercase tracking-wide text-gray-500">
                   Room ID
@@ -380,12 +479,45 @@ function ScrimMatchControl({
                   {credentials.roomPassword}
                 </p>
               </div>
-
             </div>
-          ) : (
-            <p className="text-xs text-gray-400">
-              Host has not published the room credentials yet.
-            </p>
+          )}
+
+          {!loadingCredentials && !credentials && (
+            <div className="rounded-lg bg-[#17151A] p-3">
+              {!credentialsReleased ? (
+                <>
+                  <p className="text-xs font-semibold text-gray-200">
+                    Room credentials will unlock in
+                  </p>
+
+                  <p className="mt-2 text-xl font-black text-cyan-300">
+                    {formatCountdown(remainingTime)}
+                  </p>
+
+                  <p className="mt-1 text-[10px] text-gray-500">
+                    Room ID and password become available 15 minutes
+                    before the scrim starts.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-gray-300">
+                    Waiting for the host to publish room credentials.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={checkingCredentials}
+                    onClick={() => loadCredentials(false)}
+                    className="mt-3 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-bold text-cyan-200 disabled:opacity-50"
+                  >
+                    {checkingCredentials
+                      ? 'Checking...'
+                      : 'Check Room Credentials'}
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}

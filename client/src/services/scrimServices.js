@@ -1,4 +1,3 @@
-
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -186,11 +185,16 @@ export async function getScrimLeaderboard(scrimId) {
 
 // Host submits final match results
 export async function saveScrimResults(scrimId, results, token) {
+  if (!Array.isArray(results)) {
+    throw new Error('Results must be provided as an array.');
+  }
+
   return scrimRequest(
     `/scrims/${scrimId}/results`,
     {
       method: 'PUT',
-      body: JSON.stringify(results),
+      // Backend expects { results: [...] }, not a direct array.
+      body: JSON.stringify({ results }),
     },
     token
   );

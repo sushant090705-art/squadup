@@ -1,9 +1,13 @@
-
 const mongoose = require('mongoose');
 
 const Scrim = require('../models/Scrim');
 const ScrimRegistration = require('../models/ScrimRegistration');
 
+const {
+  computeScrimStatus
+} = require('../utils/scrimStatus');
+
+// BMPS-style placement points
 const PLACEMENT_POINTS = {
   1: 10,
   2: 6,
@@ -22,6 +26,15 @@ function calculatePoints(placement, kills) {
     kills * POINTS_PER_KILL;
 }
 
+function getTeamName(row) {
+  if (row.teamName) return row.teamName;
+  if (row.squad?.squadName) return row.squad.squadName;
+
+  return (row.players || [])
+    .map((player) => player.username || 'Player')
+    .join(' + ');
+}
+
 async function buildLeaderboard(scrimId) {
   const rows = await ScrimRegistration.find({
     scrim: scrimId,
@@ -38,27 +51,23 @@ async function buildLeaderboard(scrimId) {
     b.points - a.points ||
     a.placement - b.placement ||
     b.kills - a.kills ||
-    a.slotNumber - b.slotNumber
+    (a.slotNumber || Number.MAX_SAFE_INTEGER) -
+      (b.slotNumber || Number.MAX_SAFE_INTEGER)
   );
 
   return rows.map((row, index) => ({
     rank: index + 1,
     registrationId: row._id,
-    teamName:
-      row.teamName ||
-      row.squad?.squadName ||
-      (row.players || [])
-        .map((player) => player.username || 'Player')
-        .join(' + '),
+    teamName: getTeamName(row),
     slotNumber: row.slotNumber,
     placement: row.placement,
     kills: row.kills,
-    points: row.points
+    points: row.points,
+    players: row.players || []
   }));
 }
 
-
-// @desc Get final leaderboard
+// @desc Get the published leaderboard.
 // @route GET /api/scrims/:id/leaderboard
 // @access Public
 const getLeaderboard = async (req, res) => {
@@ -73,7 +82,7 @@ const getLeaderboard = async (req, res) => {
     }
 
     const scrim = await Scrim.findById(id)
-      .select('_id status')
+      .select('_id status startsAt')
       .lean();
 
     if (!scrim) {
@@ -83,13 +92,22 @@ const getLeaderboard = async (req, res) => {
       });
     }
 
+    if (scrim.status !== 'COMPLETED') {
+      return res.status(200).json({
+        success: true,
+        published: false,
+        message: 'Final results have not been published yet.',
+        leaderboard: []
+      });
+    }
+
     const leaderboard = await buildLeaderboard(id);
 
     return res.status(200).json({
       success: true,
+      published: true,
       leaderboard
     });
-
   } catch (error) {
     console.error('Get Leaderboard Error:', error);
 
@@ -100,170 +118,141 @@ const getLeaderboard = async (req, res) => {
   }
 };
 
-
-// @desc Host saves the final results of the single match
+// @desc Host submits complete final results.
 // @route PUT /api/scrims/:id/results
 // @access Private - Scrim creator only
 const saveResults = async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid scrim ID.'
+    });
+  }
+
+  const results = req.body?.results;
+
+  if (
+    !Array.isArray(results) ||
+    results.length === 0 ||
+    results.length > 100
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Provide results for all confirmed teams.'
+    });
+  }
+
+  const session = await mongoose.startSession();
+
   try {
-    const { id } = req.params;
-    const { results } = req.body;
+    let leaderboard = [];
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid scrim ID.'
-      });
-    }
+    await session.withTransaction(async () => {
+      const scrim = await Scrim.findById(id).session(session);
 
-    if (
-      !Array.isArray(results) ||
-      results.length === 0 ||
-      results.length > 100
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Provide results for all confirmed teams.'
-      });
-    }
+      if (!scrim) {
+        throw new Error('SCRIM_NOT_FOUND');
+      }
 
-    const scrim = await Scrim.findById(id);
+      if (!scrim.createdBy.equals(req.user._id)) {
+        throw new Error('NOT_CREATOR');
+      }
 
-    if (!scrim) {
-      return res.status(404).json({
-        success: false,
-        message: 'Scrim not found.'
-      });
-    }
+      if (scrim.status === 'CANCELLED') {
+        throw new Error('SCRIM_CANCELLED');
+      }
 
-    if (!scrim.createdBy.equals(req.user._id)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Only the scrim host can submit results.'
-      });
-    }
+      const effectiveStatus = computeScrimStatus(scrim);
 
-    if (
-      ['CANCELLED', 'DRAFT', 'SCHEDULED'].includes(scrim.status)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: 'Results cannot be submitted before the match starts.'
-      });
-    }
+      if (
+        effectiveStatus !== 'IN_PROGRESS' &&
+        scrim.status !== 'COMPLETED'
+      ) {
+        throw new Error('RESULTS_NOT_OPEN');
+      }
 
-    const confirmedRegistrations =
-      await ScrimRegistration.find({
-        scrim: id,
+      const confirmedRegistrations = await ScrimRegistration.find({
+        scrim: scrim._id,
         status: 'CONFIRMED'
       })
         .select('_id')
+        .session(session)
         .lean();
 
-    if (
-      confirmedRegistrations.length === 0 ||
-      results.length !== confirmedRegistrations.length
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          `Submit results for all ${confirmedRegistrations.length} confirmed teams.`
-      });
-    }
+      if (confirmedRegistrations.length === 0) {
+        throw new Error('NO_CONFIRMED_TEAMS');
+      }
 
-    const confirmedIds = new Set(
-      confirmedRegistrations.map((item) =>
-        item._id.toString()
-      )
-    );
+      if (results.length !== confirmedRegistrations.length) {
+        throw new Error('INCOMPLETE_RESULTS');
+      }
 
-    const seenRegistrations = new Set();
-    const seenPlacements = new Set();
-    const cleanedResults = [];
-
-    for (const item of results) {
-      const registrationId = String(
-        item?.registrationId || ''
+      const confirmedIds = new Set(
+        confirmedRegistrations.map((item) => item._id.toString())
       );
 
-      const placement = Number(item?.placement);
-      const kills = Number(item?.kills);
+      const seenRegistrations = new Set();
+      const seenPlacements = new Set();
+      const cleanedResults = [];
 
-      if (
-        !mongoose.Types.ObjectId.isValid(registrationId) ||
-        !confirmedIds.has(registrationId)
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            'Every result must belong to a confirmed registration.'
+      for (const item of results) {
+        const registrationId = String(item?.registrationId || '');
+        const placement = Number(item?.placement);
+        const kills = Number(item?.kills);
+
+        if (
+          !mongoose.Types.ObjectId.isValid(registrationId) ||
+          !confirmedIds.has(registrationId)
+        ) {
+          throw new Error('INVALID_RESULT_REGISTRATION');
+        }
+
+        if (
+          !Number.isInteger(placement) ||
+          placement < 1 ||
+          placement > confirmedRegistrations.length
+        ) {
+          throw new Error('INVALID_PLACEMENT');
+        }
+
+        if (
+          !Number.isInteger(kills) ||
+          kills < 0 ||
+          kills > 99
+        ) {
+          throw new Error('INVALID_KILLS');
+        }
+
+        if (seenRegistrations.has(registrationId)) {
+          throw new Error('DUPLICATE_REGISTRATION');
+        }
+
+        if (seenPlacements.has(placement)) {
+          throw new Error('DUPLICATE_PLACEMENT');
+        }
+
+        seenRegistrations.add(registrationId);
+        seenPlacements.add(placement);
+
+        cleanedResults.push({
+          registrationId,
+          placement,
+          kills,
+          points: calculatePoints(placement, kills)
         });
       }
 
-      if (
-        !Number.isInteger(placement) ||
-        placement < 1 ||
-        placement > confirmedRegistrations.length
-      ) {
-        return res.status(400).json({
-          success: false,
-          message:
-            `Placement must be between 1 and ${confirmedRegistrations.length}.`
-        });
+      if (seenRegistrations.size !== confirmedIds.size) {
+        throw new Error('INCOMPLETE_RESULTS');
       }
 
-      if (
-        !Number.isInteger(kills) ||
-        kills < 0 ||
-        kills > 99
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: 'Kills must be a whole number between 0 and 99.'
-        });
-      }
-
-      if (seenRegistrations.has(registrationId)) {
-        return res.status(400).json({
-          success: false,
-          message: 'A team cannot appear twice in results.'
-        });
-      }
-
-      if (seenPlacements.has(placement)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Each team must have a unique placement.'
-        });
-      }
-
-      seenRegistrations.add(registrationId);
-      seenPlacements.add(placement);
-
-      cleanedResults.push({
-        registrationId,
-        placement,
-        kills,
-        points: calculatePoints(placement, kills)
-      });
-    }
-
-    if (
-      seenRegistrations.size !== confirmedIds.size
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          'Results are incomplete. Submit results for every confirmed team.'
-      });
-    }
-
-    await ScrimRegistration.bulkWrite(
-      cleanedResults.map((item) => ({
+      const operations = cleanedResults.map((item) => ({
         updateOne: {
           filter: {
             _id: item.registrationId,
-            scrim: id,
+            scrim: scrim._id,
             status: 'CONFIRMED'
           },
           update: {
@@ -274,24 +263,83 @@ const saveResults = async (req, res) => {
             }
           }
         }
-      }))
-    );
+      }));
 
-    const leaderboard = await buildLeaderboard(id);
+      await ScrimRegistration.bulkWrite(operations, { session });
+
+      scrim.status = 'COMPLETED';
+      await scrim.save({ session });
+
+      const rows = await ScrimRegistration.find({
+        scrim: scrim._id,
+        status: 'CONFIRMED',
+        placement: { $ne: null },
+        kills: { $ne: null },
+        points: { $ne: null }
+      })
+        .populate('players', 'username')
+        .populate('squad', 'squadName')
+        .session(session)
+        .lean();
+
+      rows.sort((a, b) =>
+        b.points - a.points ||
+        a.placement - b.placement ||
+        b.kills - a.kills ||
+        (a.slotNumber || Number.MAX_SAFE_INTEGER) -
+          (b.slotNumber || Number.MAX_SAFE_INTEGER)
+      );
+
+      leaderboard = rows.map((row, index) => ({
+        rank: index + 1,
+        registrationId: row._id,
+        teamName: getTeamName(row),
+        slotNumber: row.slotNumber,
+        placement: row.placement,
+        kills: row.kills,
+        points: row.points,
+        players: row.players || []
+      }));
+    });
 
     return res.status(200).json({
       success: true,
-      message: 'Final match results saved successfully.',
+      published: true,
+      message: 'Final results saved and published successfully.',
       leaderboard
     });
-
   } catch (error) {
+    const errors = {
+      SCRIM_NOT_FOUND: [404, 'Scrim not found.'],
+      NOT_CREATOR: [403, 'Only the scrim host can submit results.'],
+      SCRIM_CANCELLED: [400, 'Results cannot be submitted for a cancelled scrim.'],
+      RESULTS_NOT_OPEN: [400, 'Results can only be submitted after the scrim starts.'],
+      NO_CONFIRMED_TEAMS: [400, 'There are no confirmed teams in this scrim.'],
+      INCOMPLETE_RESULTS: [400, 'Submit a unique placement and kills for every confirmed team.'],
+      INVALID_RESULT_REGISTRATION: [400, 'Every result must belong to a confirmed registration.'],
+      INVALID_PLACEMENT: [400, 'Placement must be a unique whole number within the number of confirmed teams.'],
+      INVALID_KILLS: [400, 'Kills must be a whole number between 0 and 99.'],
+      DUPLICATE_REGISTRATION: [400, 'A team cannot appear twice in results.'],
+      DUPLICATE_PLACEMENT: [400, 'Each team must have a unique placement.']
+    };
+
+    if (errors[error.message]) {
+      const [statusCode, message] = errors[error.message];
+
+      return res.status(statusCode).json({
+        success: false,
+        message
+      });
+    }
+
     console.error('Save Results Error:', error);
 
     return res.status(500).json({
       success: false,
       message: 'Server error while saving results.'
     });
+  } finally {
+    await session.endSession();
   }
 };
 

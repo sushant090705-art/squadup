@@ -1,9 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Trophy } from 'lucide-react';
-import { getScrimLeaderboard, saveScrimResults } from '../../services/scrimServices';
+import {
+  getScrimLeaderboard,
+  saveScrimResults
+} from '../../services/scrimServices';
 
-// Shows the leaderboard of a scrim. The creator can also enter results
-// (placement + kills) once the scrim has started.
+// BMPS-style placement points. Every kill adds 1 point.
+const PLACEMENT_POINTS = {
+  1: 10,
+  2: 6,
+  3: 5,
+  4: 4,
+  5: 3,
+  6: 2,
+  7: 1,
+  8: 1
+};
+
 function ScrimResults({ scrim, isHost, registrations = [] }) {
   const [leaderboard, setLeaderboard] = useState([]);
   const [editing, setEditing] = useState(false);
@@ -13,7 +26,10 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
   const [message, setMessage] = useState('');
 
   const started = ['IN_PROGRESS', 'COMPLETED'].includes(scrim.status);
-  const confirmed = registrations.filter((reg) => reg.status === 'CONFIRMED');
+
+  const confirmed = registrations.filter(
+    (reg) => reg.status === 'CONFIRMED'
+  );
 
   async function loadLeaderboard() {
     try {
@@ -29,22 +45,33 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
     setError('');
     setMessage('');
     loadLeaderboard();
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrim._id]);
 
   function teamLabel(reg) {
-    return reg.squad?.squadName || (reg.players || []).map((player) => player.username || 'Player').join(' + ');
+    return (
+      reg.squad?.squadName ||
+      (reg.players || [])
+        .map((player) => player.username || 'Player')
+        .join(' + ')
+    );
   }
 
   function startEditing() {
     const initial = {};
+
     confirmed.forEach((reg) => {
-      const saved = leaderboard.find((row) => String(row.registrationId) === String(reg._id));
+      const saved = leaderboard.find(
+        (row) => String(row.registrationId) === String(reg._id)
+      );
+
       initial[reg._id] = {
         placement: saved?.placement ?? reg.placement ?? '',
-        kills: saved?.kills ?? reg.kills ?? '',
+        kills: saved?.kills ?? reg.kills ?? ''
       };
     });
+
     setRows(initial);
     setError('');
     setMessage('');
@@ -54,7 +81,10 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
   function updateRow(registrationId, field, value) {
     setRows((current) => ({
       ...current,
-      [registrationId]: { ...current[registrationId], [field]: value },
+      [registrationId]: {
+        ...current[registrationId],
+        [field]: value
+      }
     }));
   }
 
@@ -66,26 +96,79 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
       return;
     }
 
-    // Only send teams that have a placement filled in.
-    const results = confirmed
-      .filter((reg) => rows[reg._id]?.placement !== '' && rows[reg._id]?.placement !== undefined)
-      .map((reg) => ({
-        registrationId: reg._id,
-        placement: Number(rows[reg._id].placement),
-        kills: Number(rows[reg._id].kills || 0),
-      }));
+    if (confirmed.length === 0) {
+      setError('There are no confirmed teams in this scrim.');
+      return;
+    }
 
-    if (results.length === 0) {
-      setError('Enter a placement for at least one team.');
+    // Every confirmed team must have a placement and kills value.
+    for (const reg of confirmed) {
+      const placementValue = rows[reg._id]?.placement;
+      const killsValue = rows[reg._id]?.kills;
+
+      if (
+        placementValue === '' ||
+        placementValue === undefined ||
+        killsValue === '' ||
+        killsValue === undefined
+      ) {
+        setError(
+          'Enter placement and kills for every confirmed team before publishing results.'
+        );
+        return;
+      }
+
+      const placement = Number(placementValue);
+      const kills = Number(killsValue);
+
+      if (
+        !Number.isInteger(placement) ||
+        placement < 1 ||
+        placement > confirmed.length
+      ) {
+        setError(
+          `Placement must be a whole number between 1 and ${confirmed.length}.`
+        );
+        return;
+      }
+
+      if (
+        !Number.isInteger(kills) ||
+        kills < 0 ||
+        kills > 99
+      ) {
+        setError('Kills must be a whole number between 0 and 99.');
+        return;
+      }
+    }
+
+    const results = confirmed.map((reg) => ({
+      registrationId: reg._id,
+      placement: Number(rows[reg._id].placement),
+      kills: Number(rows[reg._id].kills)
+    }));
+
+    // A placement can only be assigned to one team.
+    const placements = results.map((item) => item.placement);
+
+    if (new Set(placements).size !== placements.length) {
+      setError('Each team must have a different placement.');
       return;
     }
 
     try {
       setSaving(true);
       setError('');
-      const data = await saveScrimResults(scrim._id, results, token);
+      setMessage('');
+
+      const data = await saveScrimResults(
+        scrim._id,
+        results,
+        token
+      );
+
       setLeaderboard(data.leaderboard || []);
-      setMessage(data.message || 'Results saved.');
+      setMessage(data.message || 'Results saved successfully.');
       setEditing(false);
     } catch (err) {
       setError(err.message || 'Unable to save results.');
@@ -100,8 +183,10 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
     <div className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4">
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-sm font-bold text-purple-200">
-          <Trophy size={16} /> Leaderboard
+          <Trophy size={16} />
+          Leaderboard
         </h3>
+
         {isHost && started && !editing && confirmed.length > 0 && (
           <button
             type="button"
@@ -116,33 +201,50 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
       {editing ? (
         <div className="mt-3">
           <p className="mb-2 text-[11px] text-gray-400">
-            Points: 1st 15, 2nd 12, 3rd 10, 4th 8, 5th 6, 6th 4, 7th 2, 8th 1, plus 1 per kill.
+            **BMPS Scoring:** 1st: 10, 2nd: 6, 3rd: 5, 4th: 4,
+            5th: 3, 6th: 2, 7th: 1, 8th: 1. 9th onwards: 0.
+            Every kill adds 1 point.
           </p>
+
           <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
             {confirmed.map((reg) => (
-              <div key={reg._id} className="flex items-center gap-2 rounded-lg bg-[#17151A] px-3 py-2 text-xs">
+              <div
+                key={reg._id}
+                className="flex items-center gap-2 rounded-lg bg-[#17151A] px-3 py-2 text-xs"
+              >
                 <span className="min-w-0 flex-1 truncate font-semibold text-white">
                   #{reg.slotNumber} {teamLabel(reg)}
                 </span>
+
                 <input
                   type="number"
                   min="1"
+                  max={confirmed.length}
+                  step="1"
                   placeholder="Place"
                   value={rows[reg._id]?.placement ?? ''}
-                  onChange={(event) => updateRow(reg._id, 'placement', event.target.value)}
+                  onChange={(event) =>
+                    updateRow(reg._id, 'placement', event.target.value)
+                  }
                   className="w-16 rounded-md border border-white/10 bg-[#242127] px-2 py-1.5 text-white outline-none focus:border-purple-400"
                 />
+
                 <input
                   type="number"
                   min="0"
+                  max="99"
+                  step="1"
                   placeholder="Kills"
                   value={rows[reg._id]?.kills ?? ''}
-                  onChange={(event) => updateRow(reg._id, 'kills', event.target.value)}
+                  onChange={(event) =>
+                    updateRow(reg._id, 'kills', event.target.value)
+                  }
                   className="w-16 rounded-md border border-white/10 bg-[#242127] px-2 py-1.5 text-white outline-none focus:border-purple-400"
                 />
               </div>
             ))}
           </div>
+
           <div className="mt-3 flex gap-2">
             <button
               type="button"
@@ -152,10 +254,14 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
             >
               {saving ? 'Saving...' : 'Save Results'}
             </button>
+
             <button
               type="button"
               disabled={saving}
-              onClick={() => setEditing(false)}
+              onClick={() => {
+                setEditing(false);
+                setError('');
+              }}
               className="rounded-lg border border-white/10 px-4 py-2 text-xs font-bold text-gray-300"
             >
               Cancel
@@ -163,7 +269,9 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
           </div>
         </div>
       ) : leaderboard.length === 0 ? (
-        <p className="mt-3 text-xs text-gray-400">Results have not been published yet.</p>
+        <p className="mt-3 text-xs text-gray-400">
+          Results have not been published yet.
+        </p>
       ) : (
         <div className="mt-3 overflow-hidden rounded-lg border border-white/10">
           <table className="w-full text-left text-xs">
@@ -176,14 +284,27 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
                 <th className="px-3 py-2">Pts</th>
               </tr>
             </thead>
+
             <tbody>
               {leaderboard.map((row) => (
-                <tr key={row.registrationId} className="border-t border-white/10 text-gray-200">
-                  <td className="px-3 py-2 font-bold text-purple-300">{row.rank}</td>
-                  <td className="max-w-[10rem] truncate px-3 py-2 font-semibold text-white">{row.teamName}</td>
+                <tr
+                  key={row.registrationId}
+                  className="border-t border-white/10 text-gray-200"
+                >
+                  <td className="px-3 py-2 font-bold text-purple-300">
+                    {row.rank}
+                  </td>
+
+                  <td className="max-w-[10rem] truncate px-3 py-2 font-semibold text-white">
+                    {row.teamName}
+                  </td>
+
                   <td className="px-3 py-2">{row.placement}</td>
                   <td className="px-3 py-2">{row.kills}</td>
-                  <td className="px-3 py-2 font-bold text-white">{row.points}</td>
+
+                  <td className="px-3 py-2 font-bold text-white">
+                    {row.points}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -191,8 +312,13 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
         </div>
       )}
 
-      {error && <p className="mt-3 text-xs text-red-400">{error}</p>}
-      {message && !editing && <p className="mt-3 text-xs text-green-400">{message}</p>}
+      {error && (
+        <p className="mt-3 text-xs text-red-400">{error}</p>
+      )}
+
+      {message && !editing && (
+        <p className="mt-3 text-xs text-green-400">{message}</p>
+      )}
     </div>
   );
 }

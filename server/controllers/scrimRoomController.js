@@ -9,25 +9,24 @@ const {
   decryptRoomValue
 } = require('../utils/roomCredentialsCrypto');
 
+const CREDENTIAL_RELEASE_MINUTES = 15;
+
 const isValidObjectId = (id) =>
   mongoose.Types.ObjectId.isValid(id);
 
-// @desc    Host publishes BGMI custom-room credentials
-// @route   PUT /api/scrims/:id/room-credentials
-// @access  Private - Scrim creator only
+function getCredentialsReleaseAt(startsAt) {
+  return new Date(
+    new Date(startsAt).getTime() -
+    CREDENTIAL_RELEASE_MINUTES * 60 * 1000
+  );
+}
+
+// @desc Host publishes encrypted custom-room credentials.
+// @route PUT /api/scrims/:id/room-credentials
+// @access Private - Scrim creator only
 const setRoomCredentials = async (req, res) => {
   try {
     const { id } = req.params;
-
-    const roomId =
-      typeof req.body.roomId === 'string'
-        ? req.body.roomId.trim()
-        : '';
-
-    const roomPassword =
-      typeof req.body.roomPassword === 'string'
-        ? req.body.roomPassword.trim()
-        : '';
 
     if (!isValidObjectId(id)) {
       return res.status(400).json({
@@ -35,6 +34,16 @@ const setRoomCredentials = async (req, res) => {
         message: 'Invalid scrim ID.'
       });
     }
+
+    const roomId =
+      typeof req.body?.roomId === 'string'
+        ? req.body.roomId.trim()
+        : '';
+
+    const roomPassword =
+      typeof req.body?.roomPassword === 'string'
+        ? req.body.roomPassword.trim()
+        : '';
 
     if (
       !roomId ||
@@ -64,32 +73,32 @@ const setRoomCredentials = async (req, res) => {
       });
     }
 
-    if (
-      ['CANCELLED', 'COMPLETED'].includes(scrim.status)
-    ) {
+    if (['CANCELLED', 'COMPLETED'].includes(scrim.status)) {
       return res.status(400).json({
         success: false,
-        message: 'Cannot update credentials for this scrim.'
+        message: 'Cannot update credentials for a cancelled or completed scrim.'
       });
     }
 
-    // Encrypt before storing in MongoDB.
+    // Encrypt credentials before storing them.
     scrim.roomIdEncrypted = encryptRoomValue(roomId);
     scrim.roomPasswordEncrypted = encryptRoomValue(roomPassword);
     scrim.roomCredentialsUpdatedAt = new Date();
 
     await scrim.save();
 
+    const releaseAt = getCredentialsReleaseAt(scrim.startsAt);
+
     return res.status(200).json({
       success: true,
-      message: 'Room credentials securely published to confirmed team leaders.'
+      message: 'Room credentials saved securely. Confirmed team leaders can view them 15 minutes before the scrim starts.',
+      credentialsReleaseAt: releaseAt
     });
-
   } catch (error) {
     console.error('Set Room Credentials Error:', error);
 
     if (
-      error.message.includes(
+      String(error.message || '').includes(
         'ROOM_CREDENTIALS_ENCRYPTION_KEY'
       )
     ) {
@@ -106,10 +115,9 @@ const setRoomCredentials = async (req, res) => {
   }
 };
 
-
-// @desc    Get BGMI room credentials
-// @route   GET /api/scrims/:id/room-credentials
-// @access  Private - Host or confirmed team leader
+// @desc Get custom-room credentials.
+// @route GET /api/scrims/:id/room-credentials
+// @access Private - Host or confirmed registration leader only
 const getRoomCredentials = async (req, res) => {
   try {
     const { id } = req.params;
@@ -121,6 +129,7 @@ const getRoomCredentials = async (req, res) => {
       });
     }
 
+    // Explicitly select encrypted values only in this protected endpoint.
     const scrim = await Scrim.findById(id)
       .select('+roomIdEncrypted +roomPasswordEncrypted');
 
@@ -133,22 +142,29 @@ const getRoomCredentials = async (req, res) => {
 
     const isHost = scrim.createdBy.equals(req.user._id);
 
-    let isTeamLeader = false;
+    let registration = null;
 
     if (!isHost) {
-      const registration = await ScrimRegistration.findOne({
-        scrim: id,
+      // Only the designated leader of a confirmed registration can retrieve
+      // credentials. Other squad members are not allowed.
+      registration = await ScrimRegistration.findOne({
+        scrim: scrim._id,
         status: 'CONFIRMED',
         teamLeader: req.user._id
-      }).select('_id');
+      }).select('_id teamLeader entryType');
 
-      isTeamLeader = Boolean(registration);
+      if (!registration) {
+        return res.status(403).json({
+          success: false,
+          message: 'Only the host or the leader of a confirmed registration can view room credentials.'
+        });
+      }
     }
 
-    if (!isHost && !isTeamLeader) {
-      return res.status(403).json({
+    if (['CANCELLED', 'COMPLETED'].includes(scrim.status)) {
+      return res.status(400).json({
         success: false,
-        message: 'Only the host or a confirmed team leader can view room credentials.'
+        message: 'Room credentials are unavailable for this scrim.'
       });
     }
 
@@ -158,7 +174,20 @@ const getRoomCredentials = async (req, res) => {
     ) {
       return res.status(404).json({
         success: false,
-        message: 'Room credentials have not been published yet.'
+        message: 'The host has not published room credentials yet.'
+      });
+    }
+
+    const releaseAt = getCredentialsReleaseAt(scrim.startsAt);
+    const now = new Date();
+
+    // Host can verify credentials anytime. Players can retrieve them only
+    // when the 15-minute release window begins.
+    if (!isHost && now < releaseAt) {
+      return res.status(403).json({
+        success: false,
+        message: 'Room ID and password will be available 15 minutes before the scrim starts.',
+        credentialsReleaseAt: releaseAt
       });
     }
 
@@ -171,14 +200,15 @@ const getRoomCredentials = async (req, res) => {
       success: true,
       roomId,
       roomPassword,
-      updatedAt: scrim.roomCredentialsUpdatedAt
+      credentialsReleaseAt: releaseAt,
+      updatedAt: scrim.roomCredentialsUpdatedAt,
+      access: isHost ? 'HOST' : 'TEAM_LEADER'
     });
-
   } catch (error) {
     console.error('Get Room Credentials Error:', error);
 
     if (
-      error.message.includes(
+      String(error.message || '').includes(
         'ROOM_CREDENTIALS_ENCRYPTION_KEY'
       )
     ) {
