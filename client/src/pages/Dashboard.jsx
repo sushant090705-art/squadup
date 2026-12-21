@@ -27,6 +27,7 @@ import FindSquads from '../components/squads/FindSquads';
 import MySquad from '../components/squads/MySquad';
 import MyRegistrations from '../components/scrims/MyRegistrations';
 import ScrimResults from '../components/scrims/ScrimResults';
+import ScrimMatchControl from '../components/scrims/ScrimMatchControl';
 import Operator from '../components/art/Operator';
 import {
   getScrims,
@@ -1480,6 +1481,13 @@ function Dashboard() {
                       </div>
                     </div>
                   )}
+
+                  <ScrimMatchControl
+                    scrim={selectedScrim}
+                    isHost={isCreator}
+                    registrations={scrimRegistrations}
+                    onUpdated={() => loadScrimRegistrations(selectedScrim._id)}
+                  />
 
                   <ScrimResults scrim={selectedScrim} isHost={isCreator} registrations={scrimRegistrations} />
 

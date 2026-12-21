@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, XCircle, RefreshCw, Swords } from 'lucide-react';
 import { getMyRegistrations, getScrimById } from '../../services/scrimServices';
 import Operator from '../art/Operator';
+import ScrimMatchControl from './ScrimMatchControl';
 
 // UI-only accent colours per game
 const GAME_COLORS = {
@@ -194,6 +195,14 @@ function MyRegistrations({ onOpenScrim, onLoaded, refreshKey = 0 }) {
                     View Scrim
                   </button>
                 </div>
+
+                {registration.status === 'CONFIRMED' && (
+                  <ScrimMatchControl
+                    scrim={scrim}
+                    isHost={false}
+                    registrations={[registration]}
+                  />
+                )}
               </div>
             );
           })}
