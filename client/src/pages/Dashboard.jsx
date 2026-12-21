@@ -43,7 +43,7 @@ import {
 } from '../services/scrimServices';
 
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
@@ -1490,6 +1490,19 @@ function Dashboard() {
                   />
 
                   <ScrimResults scrim={selectedScrim} isHost={isCreator} registrations={scrimRegistrations} />
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-300/20 bg-purple-500/[0.07] p-4">
+                    <div>
+                      <h3 className="font-bold text-white">Full match leaderboard</h3>
+                      <p className="mt-1 text-xs text-gray-400">Open the dedicated page to view published standings, team points and match statistics.</p>
+                    </div>
+                    <Link
+                      to={`/scrims/${selectedScrim._id}/leaderboard`}
+                      className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-purple-500"
+                    >
+                      <Trophy size={16} /> View Leaderboard
+                    </Link>
+                  </div>
 
                   <div className="mt-6 flex flex-wrap gap-3">
                     {canEdit && <button onClick={openEditScrim} className="rounded-xl border border-purple-400/40 px-5 py-3 text-sm font-bold text-purple-200 hover:bg-purple-500/10">Edit Scrim</button>}

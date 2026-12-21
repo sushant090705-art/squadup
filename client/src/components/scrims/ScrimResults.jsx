@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, FileImage, Loader2, ScanSearch, Trophy, Upload, X } from 'lucide-react';
 import { createWorker } from 'tesseract.js';
 import { getScrimLeaderboard, saveScrimResults } from '../../services/scrimServices';
@@ -77,6 +78,7 @@ function parseOcrText(text, registrations) {
 }
 
 function ScrimResults({ scrim, isHost, registrations = [] }) {
+  const navigate = useNavigate();
   const [leaderboard, setLeaderboard] = useState([]);
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState({});
@@ -92,23 +94,23 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
   const started = ['IN_PROGRESS', 'COMPLETED'].includes(scrim.status);
   const confirmed = useMemo(() => registrations.filter((reg) => reg.status === 'CONFIRMED'), [registrations]);
 
-  async function loadLeaderboard() {
-    try {
-      const data = await getScrimLeaderboard(scrim._id);
-      setLeaderboard(data.leaderboard || []);
-    } catch {
-      setLeaderboard([]);
-    }
-  }
-
   useEffect(() => {
+    let active = true;
+    getScrimLeaderboard(scrim._id)
+      .then((data) => {
+        if (active) setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+      })
+      .catch(() => {
+        if (active) setLeaderboard([]);
+      });
+
     setEditing(false);
     setError('');
     setMessage('');
     setFiles([]);
     setOcrText([]);
-    loadLeaderboard();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setRows({});
+    return () => { active = false; };
   }, [scrim._id]);
 
   function startEditing() {
@@ -236,9 +238,9 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
       setError('');
       setMessage('');
       const data = await saveScrimResults(scrim._id, results, token);
-      setLeaderboard(data.leaderboard || []);
+      setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
       setMessage(data.message || 'Results saved successfully.');
-      setEditing(false);
+      navigate(`/scrims/${scrim._id}/leaderboard`);
     } catch (err) {
       setError(err.message || 'Unable to save results.');
     } finally {
@@ -246,19 +248,21 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
     }
   }
 
-  if (!started && leaderboard.length === 0) return null;
+  if (!started) return null;
 
   return (
     <div className="glass anim-pop mt-5 rounded-xl p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-2xl text-purple-100">
-          <Trophy size={20} className="text-amber-300" /> Leaderboard
-        </h3>
-        {isHost && started && !editing && confirmed.length > 0 && (
-          <button type="button" onClick={startEditing} className="rounded-lg border border-purple-300/50 px-4 py-2 text-sm font-bold text-purple-100 hover:bg-purple-500/20">
-            {leaderboard.length ? 'Edit Results' : 'Enter Results'}
-          </button>
-        )}
+        <div>
+          <h3 className="flex items-center gap-2 text-xl font-bold text-purple-100"><Trophy size={20} className="text-amber-300" /> Match Results</h3>
+          <p className="mt-1 text-xs text-gray-400">Upload screenshots, review extracted values, then publish the final leaderboard.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={`/scrims/${scrim._id}/leaderboard`} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-bold text-gray-200 hover:bg-white/10">View Leaderboard</Link>
+          {isHost && !editing && confirmed.length > 0 && (
+            <button type="button" onClick={startEditing} className="rounded-lg border border-purple-300/50 px-4 py-2 text-sm font-bold text-purple-100 hover:bg-purple-500/20">{scrim.status === 'COMPLETED' ? 'Edit Results' : 'Enter Results'}</button>
+          )}
+        </div>
       </div>
 
       {editing ? (
@@ -334,15 +338,8 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
             <button type="button" disabled={saving || ocrBusy} onClick={() => { setEditing(false); setError(''); setMessage(''); }} className="rounded-lg border border-white/25 px-5 py-2.5 text-sm font-bold text-gray-200 hover:bg-white/10 disabled:opacity-50">Cancel</button>
           </div>
         </div>
-      ) : leaderboard.length === 0 ? (
-        <p className="mt-3 text-sm text-gray-300">Results have not been published yet.</p>
       ) : (
-        <div className="mt-3 overflow-x-auto rounded-lg border border-white/[0.16]">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#170a31]/80 text-xs uppercase tracking-wider text-gray-300"><tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Team</th><th className="px-3 py-2">Place</th><th className="px-3 py-2">Kills</th><th className="px-3 py-2">Pts</th></tr></thead>
-            <tbody>{leaderboard.map((row) => <tr key={row.registrationId} className={`border-t border-white/[0.16] text-gray-200 ${Number(row.rank) === 1 ? 'bg-gradient-to-r from-amber-400/20 to-transparent' : Number(row.rank) <= 3 ? 'bg-white/[0.05]' : ''}`}><td className="px-3 py-2.5"><span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg font-display text-xl font-extrabold ${Number(row.rank) === 1 ? 'bg-amber-400 text-[#2a1550]' : Number(row.rank) === 2 ? 'bg-gray-300 text-[#2a1550]' : Number(row.rank) === 3 ? 'bg-orange-400 text-[#2a1550]' : 'bg-white/10 text-purple-200'}`}>{row.rank}</span></td><td className="max-w-[10rem] truncate px-3 py-2.5 font-semibold text-white">{row.teamName}</td><td className="px-3 py-2.5">{row.placement}</td><td className="px-3 py-2.5">{row.kills}</td><td className="px-3 py-2.5"><span className="score-text text-3xl">{row.points}</span></td></tr>)}</tbody>
-          </table>
-        </div>
+        <p className="mt-3 text-sm text-gray-300">Results are managed here by the host. Open the dedicated leaderboard page to view published standings.</p>
       )}
 
       {error && <p className="anim-pop mt-3 text-sm text-red-400">{error}</p>}
