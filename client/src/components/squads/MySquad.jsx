@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react';
 import {
   RefreshCw,
@@ -17,6 +16,8 @@ import {
   LogOut,
 } from 'lucide-react';
 
+import Operator from '../art/Operator';
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -30,6 +31,13 @@ const AVAILABLE_ROLES = [
   'Flex',
   'Other',
 ];
+
+// UI-only lookups
+const GAME_COLORS = {
+  BGMI: '#FF4D94',
+  FREE_FIRE: '#FF7A2F',
+  COD_MOBILE: '#3FD8FF',
+};
 
 const getToken = () => localStorage.getItem('squadup_token');
 
@@ -569,7 +577,8 @@ function MySquad() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-[#211E24] p-10 text-center text-sm text-gray-400">
+      <div className="glass rounded-2xl p-10 text-center text-base text-gray-300">
+        <LoaderCircle className="mx-auto mb-3 animate-spin text-purple-300" size={28} />
         Loading your squads...
       </div>
     );
@@ -579,15 +588,15 @@ function MySquad() {
     <section className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold">My Squad</h2>
-          <p className="mt-1 text-sm text-gray-400">
+          <h2 className="text-4xl md:text-5xl">My Squad</h2>
+          <p className="mt-2 text-base text-gray-300">
             Manage your squads and review incoming player requests.
           </p>
         </div>
 
         <button
           onClick={() => setRefreshKey((value) => value + 1)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-gray-200 hover:border-purple-400/50 hover:bg-purple-500/10"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/[0.08] px-5 py-3 text-[15px] font-semibold text-white hover:border-purple-400/60 hover:bg-purple-500/15"
         >
           <RefreshCw size={15} />
           Refresh
@@ -595,25 +604,34 @@ function MySquad() {
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">
+        <div className="anim-pop flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
           <AlertCircle size={17} className="mt-0.5 shrink-0" />
           {error}
         </div>
       )}
 
       {feedback && (
-        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-sm text-emerald-300">
+        <div className="anim-pop rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">
           {feedback}
         </div>
       )}
 
       {squads.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#211E24] px-5 py-14 text-center">
-          <Shield size={34} className="mx-auto text-purple-400" />
-          <h3 className="mt-4 text-lg font-bold">
+        <div className="glass overflow-hidden rounded-2xl px-5 pb-14 pt-6 text-center">
+          <div
+            className="pointer-events-none mx-auto w-[220px]"
+            style={{
+              WebkitMaskImage: 'radial-gradient(ellipse 65% 80% at 50% 45%, #000 45%, transparent 85%)',
+              maskImage: 'radial-gradient(ellipse 65% 80% at 50% 45%, #000 45%, transparent 85%)',
+            }}
+          >
+            <Operator color="#FF4D94" variant={1} height={150} align="min" />
+          </div>
+          <Shield size={34} className="mx-auto text-purple-300" />
+          <h3 className="mt-4 text-3xl">
             You are not in a squad yet
           </h3>
-          <p className="mt-2 text-sm text-gray-400">
+          <p className="mt-2 text-base text-gray-300">
             Create a squad or send a join request from Find Squads.
           </p>
         </div>
@@ -633,18 +651,37 @@ function MySquad() {
           const isEditing = editingSquadId === squad._id;
 
           return (
-            <article
+            <div
               key={squad._id}
-              className="overflow-hidden rounded-2xl border border-white/10 bg-[#211E24]"
+              className="glass overflow-hidden rounded-2xl"
             >
+              <div className="relative h-28 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
+                <div
+                  className="absolute inset-0"
+                  style={{ background: `radial-gradient(circle at 80% 40%, ${GAME_COLORS[squad.game] || '#FF4D94'}55, transparent 60%)` }}
+                />
+                <span className="pointer-events-none absolute -bottom-3 left-5 max-w-[75%] select-none overflow-hidden whitespace-nowrap font-display text-6xl font-extrabold uppercase leading-none tracking-wide text-white/10">
+                  {squad.squadName}
+                </span>
+                <div className="pointer-events-none absolute right-4 top-0 w-[170px]">
+                  <Operator
+                    color={GAME_COLORS[squad.game] || '#FF4D94'}
+                    variant={((squad.squadName || '').length % 3) + 1}
+                    height={112}
+                    align="min"
+                    backdrop={false}
+                  />
+                </div>
+              </div>
+
               <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-lg font-bold text-white">
+                    <h3 className="text-3xl text-white">
                       {squad.squadName}
                     </h3>
 
-                    <span className="rounded-full bg-purple-500/15 px-2.5 py-1 text-xs font-semibold text-purple-300">
+                    <span className="rounded-full bg-purple-500/25 px-3 py-1 text-xs font-semibold text-purple-100">
                       {squad.game}
                     </span>
 
@@ -659,11 +696,11 @@ function MySquad() {
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm text-gray-400">
+                  <p className="mt-2 text-[15px] text-gray-300">
                     {squad.description || 'No squad description added.'}
                   </p>
 
-                  <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-400">
+                  <div className="mt-3 flex flex-wrap gap-4 text-sm text-gray-300">
                     <span className="inline-flex items-center gap-1">
                       <Users size={14} />
                       {members.length}/4 members
@@ -684,7 +721,7 @@ function MySquad() {
                         {squad.languages.map((language) => (
                           <span
                             key={language}
-                            className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-gray-300"
+                            className="rounded-full bg-white/[0.07] px-2.5 py-1 text-xs text-gray-300"
                           >
                             {language}
                           </span>
@@ -695,7 +732,7 @@ function MySquad() {
                   {Array.isArray(squad.requiredRoles) &&
                     squad.requiredRoles.length > 0 && (
                       <div className="mt-3">
-                        <p className="mb-2 text-xs text-gray-500">
+                        <p className="mb-2 text-xs text-gray-400">
                           Looking for
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -756,16 +793,16 @@ function MySquad() {
                 )}
               </div>
 
-              <div className="border-t border-white/10 p-5">
+              <div className="border-t border-white/[0.16] p-5">
                 <div className="mb-4 flex items-center justify-between">
-                  <h4 className="font-semibold text-white">Squad Members</h4>
-                  <span className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-gray-300">
+                  <h4 className="text-2xl text-white">Squad Members</h4>
+                  <span className="rounded-full bg-white/[0.07] px-2.5 py-1 text-xs text-gray-300">
                     {members.length}/4
                   </span>
                 </div>
 
                 {members.length === 0 ? (
-                  <p className="text-sm text-gray-500">No members found.</p>
+                  <p className="text-sm text-gray-400">No members found.</p>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {members.map((member) => {
@@ -793,7 +830,7 @@ function MySquad() {
                       return (
                         <div
                           key={String(memberId)}
-                          className="rounded-xl border border-white/10 bg-[#171616] p-4"
+                          className="rounded-xl border border-white/[0.16] bg-[#170a31]/80 p-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex min-w-0 items-start gap-3">
@@ -804,19 +841,19 @@ function MySquad() {
                                 <p className="break-words font-semibold text-white">
                                   {displayName}
                                 </p>
-                                <p className="mt-0.5 text-xs text-gray-500">
+                                <p className="mt-0.5 text-xs text-gray-400">
                                   @{memberUser.username || 'player'}
                                 </p>
                               </div>
                             </div>
                             <div className="flex shrink-0 flex-wrap justify-end gap-1">
                               {isMemberOwner && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-semibold text-amber-300">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-300">
                                   <Crown size={11} /> Owner
                                 </span>
                               )}
                               {isIGL && (
-                                <span className="rounded-full bg-purple-500/15 px-2 py-1 text-[10px] font-semibold text-purple-300">
+                                <span className="rounded-full bg-purple-500/15 px-2 py-1 text-xs font-semibold text-purple-300">
                                   IGL
                                 </span>
                               )}
@@ -831,7 +868,7 @@ function MySquad() {
 
                           <div className="mt-3 flex flex-wrap gap-2 text-xs">
                             {profile.region && (
-                              <span className="rounded-full bg-white/5 px-2.5 py-1 text-gray-300">
+                              <span className="rounded-full bg-white/[0.07] px-2.5 py-1 text-gray-300">
                                 {profile.region}
                               </span>
                             )}
@@ -839,7 +876,7 @@ function MySquad() {
                               profile.languages.map((language) => (
                                 <span
                                   key={language}
-                                  className="rounded-full bg-white/5 px-2.5 py-1 text-gray-300"
+                                  className="rounded-full bg-white/[0.07] px-2.5 py-1 text-gray-300"
                                 >
                                   {language}
                                 </span>
@@ -851,7 +888,7 @@ function MySquad() {
                               {gameProfiles.map((gameProfile, index) => (
                                 <div
                                   key={`${gameProfile.game || 'game'}-${index}`}
-                                  className="rounded-lg border border-white/5 bg-white/[0.03] p-3"
+                                  className="rounded-lg border border-white/10 bg-white/[0.03] p-3"
                                 >
                                   <p className="text-xs font-semibold text-purple-300">
                                     {gameProfile.game || squad.game}
@@ -879,7 +916,7 @@ function MySquad() {
                               type="button"
                               disabled={isIGL || busyIGLId === String(memberId)}
                               onClick={() => assignIGL(squad._id, member)}
-                              className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                              className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                                 isIGL
                                   ? 'border-purple-400/30 bg-purple-500/10 text-purple-300'
                                   : 'border-purple-400/25 text-purple-300 hover:bg-purple-500/10'
@@ -899,7 +936,7 @@ function MySquad() {
                               type="button"
                               disabled={busyMemberId === String(memberId)}
                               onClick={() => removeMember(squad._id, member)}
-                              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/25 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-500/25 px-3 py-2.5 text-sm font-semibold text-red-300 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {busyMemberId === String(memberId) ? (
                                 <LoaderCircle size={14} className="animate-spin" />
@@ -919,16 +956,16 @@ function MySquad() {
               </div>
 
               {isOwner && isEditing && (
-                <div className="border-t border-white/10 p-5">
+                <div className="border-t border-white/[0.16] p-5">
                   <div className="mb-5 flex items-center justify-between">
-                    <h4 className="font-semibold text-white">
+                    <h4 className="text-2xl text-white">
                       Edit Squad Details
                     </h4>
 
                     <button
                       onClick={cancelEditing}
                       disabled={savingSquad}
-                      className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-50"
+                      className="rounded-lg p-2 text-gray-400 hover:bg-white/[0.07] hover:text-white disabled:opacity-50"
                       title="Cancel editing"
                     >
                       <X size={18} />
@@ -947,7 +984,7 @@ function MySquad() {
                         onChange={handleEditChange}
                         minLength={3}
                         maxLength={40}
-                        className="w-full rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                        className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                         placeholder="Enter squad name"
                       />
                     </div>
@@ -962,10 +999,10 @@ function MySquad() {
                         onChange={handleEditChange}
                         maxLength={300}
                         rows={3}
-                        className="w-full resize-y rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                        className="w-full resize-y rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                         placeholder="Describe your squad"
                       />
-                      <p className="mt-1 text-right text-xs text-gray-500">
+                      <p className="mt-1 text-right text-xs text-gray-400">
                         {editForm.description.length}/300
                       </p>
                     </div>
@@ -980,7 +1017,7 @@ function MySquad() {
                         value={editForm.region}
                         onChange={handleEditChange}
                         maxLength={60}
-                        className="w-full rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                        className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                         placeholder="Enter your region"
                       />
                     </div>
@@ -994,10 +1031,10 @@ function MySquad() {
                         name="languages"
                         value={editForm.languages}
                         onChange={handleEditChange}
-                        className="w-full rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                        className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                         placeholder="Hindi, English, Punjabi"
                       />
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="mt-1 text-xs text-gray-400">
                         Separate multiple languages with commas.
                       </p>
                     </div>
@@ -1017,10 +1054,10 @@ function MySquad() {
                               key={role}
                               type="button"
                               onClick={() => toggleRequiredRole(role)}
-                              className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                              className={`rounded-lg border px-3 py-2.5 text-sm font-semibold transition ${
                                 selected
-                                  ? 'border-purple-400 bg-purple-500/20 text-purple-300'
-                                  : 'border-white/10 bg-white/5 text-gray-400 hover:border-purple-400/40'
+                                  ? 'border-purple-400 bg-purple-500/25 text-purple-100'
+                                  : 'border-white/[0.16] bg-white/[0.07] text-gray-400 hover:border-purple-400/40'
                               }`}
                             >
                               {selected && (
@@ -1033,11 +1070,11 @@ function MySquad() {
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                    <div className="rounded-xl border border-white/[0.16] bg-white/[0.03] p-3">
                       <p className="text-xs text-gray-400">
                         Game: <span className="font-semibold text-white">{squad.game}</span>
                       </p>
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="mt-1 text-xs text-gray-400">
                         Squad game cannot be changed after creation.
                       </p>
                     </div>
@@ -1064,7 +1101,7 @@ function MySquad() {
                       <button
                         onClick={cancelEditing}
                         disabled={savingSquad}
-                        className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-gray-300 hover:bg-white/5 disabled:opacity-50"
+                        className="rounded-xl border border-white/[0.16] px-5 py-3 text-sm font-semibold text-gray-300 hover:bg-white/[0.07] disabled:opacity-50"
                       >
                         Cancel
                       </button>
@@ -1074,19 +1111,19 @@ function MySquad() {
               )}
 
               {isOwner && (
-                <div className="border-t border-white/10 p-5">
+                <div className="border-t border-white/[0.16] p-5">
                   <div className="mb-4 flex items-center justify-between">
-                    <h4 className="font-semibold text-white">
+                    <h4 className="text-2xl text-white">
                       Pending Join Requests
                     </h4>
 
-                    <span className="rounded-full bg-white/5 px-2.5 py-1 text-xs text-gray-300">
+                    <span className="rounded-full bg-white/[0.07] px-2.5 py-1 text-xs text-gray-300">
                       {requests.length} pending
                     </span>
                   </div>
 
                   {requests.length === 0 ? (
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-gray-400">
                       No pending requests for this squad.
                     </p>
                   ) : (
@@ -1094,14 +1131,14 @@ function MySquad() {
                       {requests.map((request) => (
                         <div
                           key={request._id}
-                          className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#171616] p-4 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-3 rounded-xl border border-white/[0.16] bg-[#170a31]/80 p-4 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div>
                             <p className="font-semibold text-white">
                               {request.player?.username || 'Player'}
                             </p>
 
-                            <p className="mt-1 text-xs text-gray-500">
+                            <p className="mt-1 text-xs text-gray-400">
                               Requested{' '}
                               {request.createdAt
                                 ? new Date(request.createdAt).toLocaleDateString()
@@ -1125,7 +1162,7 @@ function MySquad() {
                                   'ACCEPTED'
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
                             >
                               <Check size={14} />
                               Accept
@@ -1140,7 +1177,7 @@ function MySquad() {
                                   'REJECTED'
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/10 disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 px-4 py-2.5 text-sm font-bold text-red-300 hover:bg-red-500/10 disabled:opacity-50"
                             >
                               <X size={14} />
                               Reject
@@ -1152,7 +1189,7 @@ function MySquad() {
                   )}
                 </div>
               )}
-            </article>
+            </div>
           );
         })
       )}

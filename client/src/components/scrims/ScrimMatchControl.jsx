@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react';
 
 import {
@@ -318,16 +317,16 @@ function ScrimMatchControl({
   }
 
   return (
-    <section className="mt-5 rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-4">
+    <section className="glass anim-pop mt-5 rounded-xl border-cyan-300/30 p-4 md:p-5">
 
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-bold text-cyan-200">
+        <h3 className="text-2xl text-cyan-100">
           {isHost
             ? 'Match Control · Host'
             : 'Your Team Room Details'}
         </h3>
 
-        <span className="rounded-md bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-200">
+        <span className="rounded-md bg-cyan-500/20 px-2.5 py-1 text-xs font-bold text-cyan-100">
           Single Match
         </span>
       </div>
@@ -336,7 +335,7 @@ function ScrimMatchControl({
       {isHost && (
         <>
           <div className="mt-4">
-            <h4 className="mb-2 text-xs font-bold text-gray-300">
+            <h4 className="mb-2 text-sm font-bold text-gray-200">
               BGMI Custom Room Credentials
             </h4>
 
@@ -353,7 +352,7 @@ function ScrimMatchControl({
                 placeholder="BGMI Room ID"
                 maxLength={40}
                 required
-                className="rounded-lg border border-white/10 bg-[#17151A] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+                className="rounded-lg border border-white/20 bg-[#170a31]/80 px-3 py-2.5 text-[15px] text-white outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/20"
               />
 
               <input
@@ -365,13 +364,13 @@ function ScrimMatchControl({
                 placeholder="Room Password"
                 maxLength={80}
                 required
-                className="rounded-lg border border-white/10 bg-[#17151A] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400"
+                className="rounded-lg border border-white/20 bg-[#170a31]/80 px-3 py-2.5 text-[15px] text-white outline-none transition focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/20"
               />
 
               <button
                 type="submit"
                 disabled={savingCredentials}
-                className="rounded-lg bg-cyan-600 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-50 sm:col-span-2"
+                className="rounded-lg bg-cyan-600 px-4 py-3 text-sm font-bold text-white hover:bg-cyan-500 disabled:opacity-50 sm:col-span-2"
               >
                 {savingCredentials
                   ? 'Publishing...'
@@ -379,7 +378,7 @@ function ScrimMatchControl({
               </button>
             </form>
 
-            <p className="mt-2 text-[10px] text-gray-500">
+            <p className="mt-2 text-xs text-gray-400">
               Credentials are encrypted and can only be retrieved
               by the host and confirmed team leaders during the
               release window.
@@ -387,7 +386,7 @@ function ScrimMatchControl({
           </div>
 
           <div className="mt-5">
-            <h4 className="mb-2 text-xs font-bold text-gray-300">
+            <h4 className="mb-2 text-sm font-bold text-gray-200">
               Manual Slot Assignment
             </h4>
 
@@ -395,14 +394,14 @@ function ScrimMatchControl({
               {confirmedRegistrations.map((registration) => (
                 <div
                   key={registration._id}
-                  className="flex items-center gap-2 rounded-lg bg-[#17151A] p-2"
+                  className="flex items-center gap-2 rounded-lg bg-[#170a31]/80 p-2.5"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-white">
+                    <p className="truncate text-sm font-semibold text-white">
                       {getPlayerNames(registration)}
                     </p>
 
-                    <p className="text-[10px] text-gray-500">
+                    <p className="text-xs text-gray-400">
                       Current slot: {registration.slotNumber || 'Not assigned'}
                     </p>
                   </div>
@@ -418,7 +417,7 @@ function ScrimMatchControl({
                         [registration._id]: event.target.value
                       }))
                     }
-                    className="w-16 rounded-md border border-white/10 bg-[#242127] px-2 py-1.5 text-xs text-white"
+                    className="w-20 rounded-md border border-white/20 bg-[#170a31] px-2 py-2 text-sm text-white outline-none focus:border-cyan-400 focus:ring-4 focus:ring-cyan-500/20"
                   />
 
                   <button
@@ -430,7 +429,7 @@ function ScrimMatchControl({
                     onClick={() =>
                       handleAssignSlot(registration._id)
                     }
-                    className="rounded-md border border-cyan-400/30 px-2 py-1.5 text-[10px] font-bold text-cyan-200 disabled:opacity-40"
+                    className="rounded-md border border-cyan-300/40 px-3 py-2 text-xs font-bold text-cyan-100 hover:bg-cyan-500/15 disabled:opacity-40"
                   >
                     {savingSlot === registration._id
                       ? 'Saving...'
@@ -440,7 +439,7 @@ function ScrimMatchControl({
               ))}
 
               {confirmedRegistrations.length === 0 && (
-                <p className="text-xs text-gray-400">
+                <p className="text-sm text-gray-300">
                   No confirmed teams available.
                 </p>
               )}
@@ -453,29 +452,29 @@ function ScrimMatchControl({
       {!isHost && (
         <div className="mt-4">
           {loadingCredentials && (
-            <p className="text-xs text-gray-400">
+            <p className="text-sm text-gray-300">
               Checking room credentials...
             </p>
           )}
 
           {!loadingCredentials && credentials && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg bg-[#17151A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-gray-500">
+              <div className="rounded-lg bg-[#170a31]/80 p-4">
+                <p className="text-xs uppercase tracking-wide text-gray-400">
                   Room ID
                 </p>
 
-                <p className="mt-1 break-all text-lg font-black text-white">
+                <p className="mt-1 break-all text-2xl font-black tracking-wide text-white">
                   {credentials.roomId}
                 </p>
               </div>
 
-              <div className="rounded-lg bg-[#17151A] p-3">
-                <p className="text-[10px] uppercase tracking-wide text-gray-500">
+              <div className="rounded-lg bg-[#170a31]/80 p-4">
+                <p className="text-xs uppercase tracking-wide text-gray-400">
                   Password
                 </p>
 
-                <p className="mt-1 break-all text-lg font-black text-white">
+                <p className="mt-1 break-all text-2xl font-black tracking-wide text-white">
                   {credentials.roomPassword}
                 </p>
               </div>
@@ -483,25 +482,25 @@ function ScrimMatchControl({
           )}
 
           {!loadingCredentials && !credentials && (
-            <div className="rounded-lg bg-[#17151A] p-3">
+            <div className="rounded-lg bg-[#170a31]/80 p-4">
               {!credentialsReleased ? (
                 <>
-                  <p className="text-xs font-semibold text-gray-200">
+                  <p className="text-sm font-semibold text-gray-200">
                     Room credentials will unlock in
                   </p>
 
-                  <p className="mt-2 text-xl font-black text-cyan-300">
+                  <p className="mt-2 font-display text-5xl font-extrabold leading-none text-cyan-300">
                     {formatCountdown(remainingTime)}
                   </p>
 
-                  <p className="mt-1 text-[10px] text-gray-500">
+                  <p className="mt-1 text-xs text-gray-400">
                     Room ID and password become available 15 minutes
                     before the scrim starts.
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="text-xs text-gray-300">
+                  <p className="text-sm text-gray-200">
                     Waiting for the host to publish room credentials.
                   </p>
 
@@ -509,7 +508,7 @@ function ScrimMatchControl({
                     type="button"
                     disabled={checkingCredentials}
                     onClick={() => loadCredentials(false)}
-                    className="mt-3 rounded-lg border border-cyan-400/30 px-3 py-2 text-xs font-bold text-cyan-200 disabled:opacity-50"
+                    className="mt-3 rounded-lg border border-cyan-300/40 px-4 py-2.5 text-sm font-bold text-cyan-100 hover:bg-cyan-500/15 disabled:opacity-50"
                   >
                     {checkingCredentials
                       ? 'Checking...'
@@ -523,13 +522,13 @@ function ScrimMatchControl({
       )}
 
       {error && (
-        <p className="mt-3 text-xs text-red-400">
+        <p className="anim-pop mt-3 text-sm text-red-400">
           {error}
         </p>
       )}
 
       {message && (
-        <p className="mt-3 text-xs text-green-300">
+        <p className="anim-pop mt-3 text-sm text-green-300">
           {message}
         </p>
       )}

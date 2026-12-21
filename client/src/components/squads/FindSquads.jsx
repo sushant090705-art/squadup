@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import {
   RefreshCw,
@@ -10,6 +9,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import SquadCard from './SquadCard';
+import Operator from '../art/Operator';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
@@ -183,8 +183,8 @@ function FindSquads({
     <section className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold">Discover Squads</h2>
-          <p className="mt-1 text-sm text-gray-400">
+          <h2 className="text-4xl md:text-5xl">Discover Squads</h2>
+          <p className="mt-2 text-base text-gray-300">
             Find a team that matches your game, region and play style.
           </p>
         </div>
@@ -196,7 +196,7 @@ function FindSquads({
               setCreateError('');
               setCreateSuccess('');
             }}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-500"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-[15px] font-bold text-white transition hover:bg-purple-500"
           >
             <Plus size={16} />
             Create Squad
@@ -204,7 +204,7 @@ function FindSquads({
 
           <button
             onClick={() => setSquadRefresh((current) => current + 1)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-gray-200 transition hover:border-purple-400/50 hover:bg-purple-500/10"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/[0.08] px-5 py-3 text-[15px] font-semibold text-white transition hover:border-purple-400/60 hover:bg-purple-500/15"
           >
             <RefreshCw size={15} />
             Refresh
@@ -213,13 +213,23 @@ function FindSquads({
       </div>
 
       {showCreateForm && (
-        <div className="rounded-2xl border border-purple-400/20 bg-[#211E24] p-5 sm:p-6">
+        <div className="glass anim-pop overflow-hidden rounded-2xl p-5 sm:p-6">
+          <div className="relative -mx-5 -mt-5 mb-5 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] sm:-mx-6 sm:-mt-6">
+            <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 80% 40%, #FF4D9455, transparent 60%)' }} />
+            <span className="pointer-events-none absolute -bottom-3 left-5 select-none whitespace-nowrap font-display text-6xl font-extrabold uppercase leading-none tracking-wide text-white/10">
+              New Squad
+            </span>
+            <div className="pointer-events-none absolute right-4 top-0 w-[160px]">
+              <Operator color="#FF4D94" variant={2} height={96} align="min" backdrop={false} />
+            </div>
+          </div>
+
           <div className="mb-5 flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-xl font-bold text-white">
+              <h3 className="text-3xl text-white">
                 Create Your Squad
               </h3>
-              <p className="mt-1 text-sm text-gray-400">
+              <p className="mt-1 text-sm text-gray-300">
                 Set up your team and start finding players.
               </p>
             </div>
@@ -228,7 +238,7 @@ function FindSquads({
               type="button"
               onClick={closeCreateForm}
               disabled={creatingSquad}
-              className="rounded-lg border border-white/10 p-2 text-gray-400 transition hover:bg-white/5 hover:text-white disabled:opacity-40"
+              className="rounded-lg border border-white/[0.16] p-2 text-gray-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
               aria-label="Close create squad form"
             >
               <X size={18} />
@@ -237,7 +247,7 @@ function FindSquads({
 
           <form onSubmit={handleCreateSquad} className="space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="space-y-2 text-xs font-semibold text-gray-400">
+              <label className="space-y-2 text-sm font-semibold text-gray-300">
                 Squad Name *
                 <input
                   type="text"
@@ -248,18 +258,18 @@ function FindSquads({
                   minLength={3}
                   maxLength={40}
                   required
-                  className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-purple-400"
+                  className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                 />
               </label>
 
-              <label className="space-y-2 text-xs font-semibold text-gray-400">
+              <label className="space-y-2 text-sm font-semibold text-gray-300">
                 Game *
                 <select
                   name="game"
                   value={form.game}
                   onChange={handleFormChange}
                   required
-                  className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none focus:border-purple-400"
+                  className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                 >
                   <option value="BGMI">BGMI</option>
                   <option value="FREE_FIRE">Free Fire</option>
@@ -267,7 +277,7 @@ function FindSquads({
                 </select>
               </label>
 
-              <label className="space-y-2 text-xs font-semibold text-gray-400">
+              <label className="space-y-2 text-sm font-semibold text-gray-300">
                 Region
                 <input
                   type="text"
@@ -276,11 +286,11 @@ function FindSquads({
                   onChange={handleFormChange}
                   placeholder="e.g. India"
                   maxLength={60}
-                  className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-purple-400"
+                  className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                 />
               </label>
 
-              <label className="space-y-2 text-xs font-semibold text-gray-400">
+              <label className="space-y-2 text-sm font-semibold text-gray-300">
                 Languages
                 <input
                   type="text"
@@ -288,15 +298,15 @@ function FindSquads({
                   value={form.languages}
                   onChange={handleFormChange}
                   placeholder="Hindi, English"
-                  className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-purple-400"
+                  className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                 />
-                <span className="block font-normal text-gray-500">
+                <span className="block font-normal text-gray-400">
                   Separate multiple languages with commas.
                 </span>
               </label>
             </div>
 
-            <label className="block space-y-2 text-xs font-semibold text-gray-400">
+            <label className="block space-y-2 text-sm font-semibold text-gray-300">
               Description
               <textarea
                 name="description"
@@ -305,15 +315,15 @@ function FindSquads({
                 placeholder="Tell players about your squad and play style..."
                 rows={3}
                 maxLength={300}
-                className="w-full resize-none rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-purple-400"
+                className="w-full resize-none rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
               />
-              <span className="block text-right font-normal text-gray-500">
+              <span className="block text-right font-normal text-gray-400">
                 {form.description.length}/300
               </span>
             </label>
 
             <div className="space-y-3">
-              <p className="text-xs font-semibold text-gray-400">
+              <p className="text-sm font-semibold text-gray-300">
                 Required Roles
               </p>
 
@@ -326,10 +336,10 @@ function FindSquads({
                       key={role}
                       type="button"
                       onClick={() => handleRoleChange(role)}
-                      className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                      className={`rounded-lg border px-3.5 py-2 text-sm font-semibold transition ${
                         selected
-                          ? 'border-purple-400 bg-purple-500/20 text-purple-200'
-                          : 'border-white/10 bg-[#171616] text-gray-400 hover:border-purple-400/50 hover:text-white'
+                          ? 'border-purple-400 bg-purple-500/25 text-purple-100'
+                          : 'border-white/20 bg-[#170a31]/80 text-gray-300 hover:border-purple-400/60 hover:text-white'
                       }`}
                     >
                       {role}
@@ -338,7 +348,7 @@ function FindSquads({
                 })}
               </div>
 
-              <p className="text-xs font-normal text-gray-500">
+              <p className="text-xs font-normal text-gray-400">
                 Select the roles your squad is looking for. You can leave this
                 empty if you have no specific requirements.
               </p>
@@ -363,7 +373,7 @@ function FindSquads({
                 type="button"
                 onClick={closeCreateForm}
                 disabled={creatingSquad}
-                className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-gray-300 transition hover:bg-white/5 disabled:opacity-50"
+                className="rounded-xl border border-white/[0.16] px-5 py-3 text-sm font-semibold text-gray-300 transition hover:bg-white/[0.07] disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -390,8 +400,8 @@ function FindSquads({
         </div>
       )}
 
-      <div className="grid gap-3 rounded-2xl border border-white/10 bg-[#211E24] p-4 md:grid-cols-2 xl:grid-cols-4">
-        <label className="space-y-2 text-xs font-semibold text-gray-400">
+      <div className="glass grid gap-3 rounded-2xl p-4 md:grid-cols-2 xl:grid-cols-4">
+        <label className="space-y-2 text-sm font-semibold text-gray-300">
           Game
           <select
             value={squadGameFilter}
@@ -399,7 +409,7 @@ function FindSquads({
               setSquadGameFilter(event.target.value);
               setSquadPage(1);
             }}
-            className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none focus:border-purple-400"
+            className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
           >
             <option value="">All games</option>
             <option value="BGMI">BGMI</option>
@@ -408,7 +418,7 @@ function FindSquads({
           </select>
         </label>
 
-        <label className="space-y-2 text-xs font-semibold text-gray-400">
+        <label className="space-y-2 text-sm font-semibold text-gray-300">
           Region
           <input
             value={squadRegionFilter}
@@ -417,11 +427,11 @@ function FindSquads({
               setSquadPage(1);
             }}
             placeholder="e.g. India"
-            className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none placeholder:text-gray-600 focus:border-purple-400"
+            className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition placeholder:text-gray-400 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
           />
         </label>
 
-        <label className="space-y-2 text-xs font-semibold text-gray-400">
+        <label className="space-y-2 text-sm font-semibold text-gray-300">
           Availability
           <select
             value={squadStatusFilter}
@@ -429,7 +439,7 @@ function FindSquads({
               setSquadStatusFilter(event.target.value);
               setSquadPage(1);
             }}
-            className="w-full rounded-xl border border-white/10 bg-[#171616] px-3 py-3 text-sm text-white outline-none focus:border-purple-400"
+            className="w-full rounded-xl border border-white/20 bg-[#170a31]/80 px-3 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
           >
             <option value="OPEN">Looking for players</option>
             <option value="FULL">Full squads</option>
@@ -439,14 +449,14 @@ function FindSquads({
         <div className="flex items-end">
           <button
             onClick={resetSquadFilters}
-            className="w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-gray-300 transition hover:bg-white/5"
+            className="w-full rounded-xl border border-white/[0.16] px-4 py-3 text-sm font-semibold text-gray-300 transition hover:bg-white/[0.07]"
           >
             Reset filters
           </button>
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-sm text-gray-400">
+      <div className="flex items-center justify-between text-sm text-gray-300">
         <span>
           {totalSquads} squad{totalSquads === 1 ? '' : 's'} found
         </span>
@@ -457,7 +467,7 @@ function FindSquads({
       </div>
 
       {loadingSquads ? (
-        <div className="rounded-2xl border border-white/10 bg-[#211E24] py-16 text-center text-sm text-gray-400">
+        <div className="glass rounded-2xl py-16 text-center text-sm text-gray-400">
           Loading squads...
         </div>
       ) : squadsError ? (
@@ -471,10 +481,10 @@ function FindSquads({
           </button>
         </div>
       ) : squadList.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#211E24] px-5 py-16 text-center">
-          <Users size={34} className="mx-auto text-purple-400" />
-          <h3 className="mt-4 text-lg font-bold">No squads found</h3>
-          <p className="mt-2 text-sm text-gray-400">
+        <div className="glass rounded-2xl px-5 py-16 text-center">
+          <Users size={38} className="mx-auto text-purple-300" />
+          <h3 className="mt-4 text-3xl">No squads found</h3>
+          <p className="mt-2 text-base text-gray-300">
             Try changing your search or filters. You can also create a squad
             and bring your teammates together.
           </p>
@@ -513,7 +523,7 @@ function FindSquads({
               setSquadPage((current) => current - 1);
               setExpandedSquadId(null);
             }}
-            className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg border border-white/[0.16] px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
           >
             Previous
           </button>
@@ -528,7 +538,7 @@ function FindSquads({
               setSquadPage((current) => current + 1);
               setExpandedSquadId(null);
             }}
-            className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg border border-white/[0.16] px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next
           </button>

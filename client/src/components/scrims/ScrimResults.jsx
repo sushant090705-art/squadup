@@ -180,10 +180,10 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
   if (!started && leaderboard.length === 0) return null;
 
   return (
-    <div className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4">
+    <div className="glass anim-pop mt-5 rounded-xl p-4 md:p-5">
       <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-sm font-bold text-purple-200">
-          <Trophy size={16} />
+        <h3 className="flex items-center gap-2 text-2xl text-purple-100">
+          <Trophy size={20} className="text-amber-300" />
           Leaderboard
         </h3>
 
@@ -191,7 +191,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
           <button
             type="button"
             onClick={startEditing}
-            className="rounded-lg border border-purple-400/40 px-3 py-1.5 text-xs font-bold text-purple-200 hover:bg-purple-500/10"
+            className="rounded-lg border border-purple-300/50 px-4 py-2 text-sm font-bold text-purple-100 hover:bg-purple-500/20"
           >
             {leaderboard.length ? 'Edit Results' : 'Enter Results'}
           </button>
@@ -200,8 +200,8 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
 
       {editing ? (
         <div className="mt-3">
-          <p className="mb-2 text-[11px] text-gray-400">
-            **BMPS Scoring:** 1st: 10, 2nd: 6, 3rd: 5, 4th: 4,
+          <p className="mb-3 text-sm text-gray-300">
+            <strong className="text-white">BMPS Scoring:</strong> 1st: 10, 2nd: 6, 3rd: 5, 4th: 4,
             5th: 3, 6th: 2, 7th: 1, 8th: 1. 9th onwards: 0.
             Every kill adds 1 point.
           </p>
@@ -210,7 +210,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
             {confirmed.map((reg) => (
               <div
                 key={reg._id}
-                className="flex items-center gap-2 rounded-lg bg-[#17151A] px-3 py-2 text-xs"
+                className="flex items-center gap-2 rounded-lg bg-[#170a31]/80 px-3 py-2.5 text-sm"
               >
                 <span className="min-w-0 flex-1 truncate font-semibold text-white">
                   #{reg.slotNumber} {teamLabel(reg)}
@@ -226,7 +226,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
                   onChange={(event) =>
                     updateRow(reg._id, 'placement', event.target.value)
                   }
-                  className="w-16 rounded-md border border-white/10 bg-[#242127] px-2 py-1.5 text-white outline-none focus:border-purple-400"
+                  className="w-20 rounded-md border border-white/20 bg-[#170a31] px-2 py-2 text-white outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                 />
 
                 <input
@@ -239,7 +239,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
                   onChange={(event) =>
                     updateRow(reg._id, 'kills', event.target.value)
                   }
-                  className="w-16 rounded-md border border-white/10 bg-[#242127] px-2 py-1.5 text-white outline-none focus:border-purple-400"
+                  className="w-20 rounded-md border border-white/20 bg-[#170a31] px-2 py-2 text-white outline-none focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                 />
               </div>
             ))}
@@ -250,7 +250,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="rounded-lg bg-purple-600 px-4 py-2 text-xs font-bold text-white hover:bg-purple-500 disabled:opacity-50"
+              className="rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save Results'}
             </button>
@@ -262,20 +262,20 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
                 setEditing(false);
                 setError('');
               }}
-              className="rounded-lg border border-white/10 px-4 py-2 text-xs font-bold text-gray-300"
+              className="rounded-lg border border-white/25 px-5 py-2.5 text-sm font-bold text-gray-200 hover:bg-white/10"
             >
               Cancel
             </button>
           </div>
         </div>
       ) : leaderboard.length === 0 ? (
-        <p className="mt-3 text-xs text-gray-400">
+        <p className="mt-3 text-sm text-gray-300">
           Results have not been published yet.
         </p>
       ) : (
-        <div className="mt-3 overflow-hidden rounded-lg border border-white/10">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#17151A] text-gray-400">
+        <div className="mt-3 overflow-x-auto rounded-lg border border-white/[0.16]">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#170a31]/80 text-xs uppercase tracking-wider text-gray-300">
               <tr>
                 <th className="px-3 py-2">#</th>
                 <th className="px-3 py-2">Team</th>
@@ -289,21 +289,39 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
               {leaderboard.map((row) => (
                 <tr
                   key={row.registrationId}
-                  className="border-t border-white/10 text-gray-200"
+                  className={`border-t border-white/[0.16] text-gray-200 ${
+                    Number(row.rank) === 1
+                      ? 'bg-gradient-to-r from-amber-400/20 to-transparent'
+                      : Number(row.rank) <= 3
+                        ? 'bg-white/[0.05]'
+                        : ''
+                  }`}
                 >
-                  <td className="px-3 py-2 font-bold text-purple-300">
-                    {row.rank}
+                  <td className="px-3 py-2.5">
+                    <span
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg font-display text-xl font-extrabold ${
+                        Number(row.rank) === 1
+                          ? 'bg-amber-400 text-[#2a1550]'
+                          : Number(row.rank) === 2
+                            ? 'bg-gray-300 text-[#2a1550]'
+                            : Number(row.rank) === 3
+                              ? 'bg-orange-400 text-[#2a1550]'
+                              : 'bg-white/10 text-purple-200'
+                      }`}
+                    >
+                      {row.rank}
+                    </span>
                   </td>
 
-                  <td className="max-w-[10rem] truncate px-3 py-2 font-semibold text-white">
+                  <td className="max-w-[10rem] truncate px-3 py-2.5 font-semibold text-white">
                     {row.teamName}
                   </td>
 
-                  <td className="px-3 py-2">{row.placement}</td>
-                  <td className="px-3 py-2">{row.kills}</td>
+                  <td className="px-3 py-2.5">{row.placement}</td>
+                  <td className="px-3 py-2.5">{row.kills}</td>
 
-                  <td className="px-3 py-2 font-bold text-white">
-                    {row.points}
+                  <td className="px-3 py-2.5">
+                    <span className="score-text text-3xl">{row.points}</span>
                   </td>
                 </tr>
               ))}
@@ -313,11 +331,11 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
       )}
 
       {error && (
-        <p className="mt-3 text-xs text-red-400">{error}</p>
+        <p className="anim-pop mt-3 text-sm text-red-400">{error}</p>
       )}
 
       {message && !editing && (
-        <p className="mt-3 text-xs text-green-400">{message}</p>
+        <p className="anim-pop mt-3 text-sm text-green-400">{message}</p>
       )}
     </div>
   );

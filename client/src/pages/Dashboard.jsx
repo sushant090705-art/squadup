@@ -27,6 +27,7 @@ import FindSquads from '../components/squads/FindSquads';
 import MySquad from '../components/squads/MySquad';
 import MyRegistrations from '../components/scrims/MyRegistrations';
 import ScrimResults from '../components/scrims/ScrimResults';
+import Operator from '../components/art/Operator';
 import {
   getScrims,
   createScrim,
@@ -67,6 +68,36 @@ const modeOptions = [
   { label: 'Duo', value: 'Duo' },
   { label: 'Squad', value: 'Squad' },
 ];
+
+// UI-only lookups (accent colour / illustration per game and role)
+const GAME_COLORS = {
+  BGMI: '#FF4D94',
+  FREE_FIRE: '#FF7A2F',
+  COD_MOBILE: '#3FD8FF',
+};
+
+const GAME_LABELS = {
+  BGMI: 'BGMI',
+  FREE_FIRE: 'Free Fire',
+  COD_MOBILE: 'COD Mobile',
+};
+
+const ROLE_VARIANT = {
+  Assaulter: 1,
+  Support: 3,
+  Sniper: 2,
+  IGL: 1,
+  Fragger: 2,
+};
+
+function getStoredUserName() {
+  try {
+    const me = JSON.parse(localStorage.getItem('squadup_user') || '{}');
+    return me.username || me.name || 'Player';
+  } catch {
+    return 'Player';
+  }
+}
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -702,34 +733,36 @@ function Dashboard() {
     setActiveTab(tab);
   }
 
+  const userName = getStoredUserName();
+
   return (
-    <div className="min-h-screen bg-[#171616] text-[#F8F5EF]">
+    <div className="min-h-screen text-white">
 
       {mobileMenu && (
         <div
-          className="fixed inset-0 z-40 bg-black/70 lg:hidden"
+          className="fixed inset-0 z-40 bg-[#0b0418]/80 backdrop-blur-sm lg:hidden"
           onClick={() => setMobileMenu(false)}
         />
       )}
 
       {/* SIDEBAR */}
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-dvh w-[245px] flex-col overflow-hidden border-r border-white/10 bg-[#111111] transition-transform duration-300 ${
+        className={`fixed left-0 top-0 z-50 flex h-dvh w-[260px] flex-col overflow-hidden border-r border-white/[0.14] bg-[#14072b]/95 backdrop-blur-xl transition-transform duration-300 ${
           mobileMenu ? 'translate-x-0' : '-translate-x-full'
         } lg:translate-x-0`}
       >
-        <div className="flex h-[82px] shrink-0 items-center justify-between border-b border-white/10 px-7">
+        <div className="flex h-[82px] shrink-0 items-center justify-between border-b border-white/[0.16] px-7">
           <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-purple-600 p-2">
+            <div className="rounded-xl bg-gradient-to-br from-purple-500 to-violet-500 p-2.5 shadow-lg shadow-purple-500/40">
               <Gamepad2 size={23} />
             </div>
-            <span className="text-xl font-black tracking-tight">
+            <span className="font-display text-3xl font-extrabold tracking-wide">
               SQUAD<span className="text-purple-400">UP</span>
             </span>
           </div>
 
           <button
-            className="lg:hidden"
+            className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10 lg:hidden"
             onClick={() => setMobileMenu(false)}
             aria-label="Close menu"
           >
@@ -739,7 +772,7 @@ function Dashboard() {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="px-4 py-7">
-            <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[2px] text-gray-500">
+            <p className="mb-4 px-3 text-xs font-bold uppercase tracking-[2px] text-gray-400">
               Main Menu
             </p>
 
@@ -752,28 +785,45 @@ function Dashboard() {
                   <button
                     key={item.name}
                     onClick={() => changeTab(item.name)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                    className={`relative flex w-full items-center gap-3 rounded-xl px-4 py-3 text-[15px] font-semibold transition ${
                       active
-                        ? 'bg-purple-600/20 text-purple-300 ring-1 ring-purple-500/30'
-                        : 'text-gray-400 hover:bg-white/5 hover:text-white'
+                        ? 'bg-gradient-to-r from-purple-500/35 to-purple-500/5 text-white ring-1 ring-purple-400/40'
+                        : 'text-gray-300 hover:bg-white/[0.07] hover:text-white'
                     }`}
                   >
-                    <Icon size={19} />
+                    {active && (
+                      <span className="absolute -left-4 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-purple-400" />
+                    )}
+                    <Icon size={19} className={active ? 'text-purple-300' : ''} />
                     {item.name}
+                    {item.name === 'My Registrations' && notifCount > 0 && (
+                      <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500 px-1.5 text-[11px] font-black text-white">
+                        {notifCount > 9 ? '9+' : notifCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </nav>
           </div>
 
-          <div className="mx-5 mb-5 rounded-2xl border border-purple-400/20 bg-gradient-to-br from-[#241735] to-[#17151C] p-5">
-            <div className="mb-3 inline-flex rounded-xl bg-purple-500/20 p-2 text-purple-300">
+          <div className="relative mx-5 mb-5 overflow-hidden rounded-2xl border border-purple-300/25 bg-gradient-to-br from-[#5A2A9A] to-[#1d0d40] p-5">
+            <div
+              className="pointer-events-none absolute -right-3 top-0 w-24"
+              style={{
+                WebkitMaskImage: 'radial-gradient(ellipse 70% 80% at 50% 40%, #000 40%, transparent 80%)',
+                maskImage: 'radial-gradient(ellipse 70% 80% at 50% 40%, #000 40%, transparent 80%)',
+              }}
+            >
+              <Operator color="#FF4D94" variant={1} height={96} align="min" backdrop={false} />
+            </div>
+            <div className="mb-3 inline-flex rounded-xl bg-purple-500/30 p-2 text-purple-100">
               <Crown size={22} />
             </div>
 
-            <h3 className="text-base font-bold">Host a Scrim</h3>
+            <h3 className="text-2xl">Host a Scrim</h3>
 
-            <p className="mt-2 text-xs leading-5 text-gray-400">
+            <p className="mt-2 text-sm leading-5 text-gray-300">
               Create and manage custom BGMI scrims for your community.
             </p>
 
@@ -786,7 +836,7 @@ function Dashboard() {
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-white/10 bg-[#111111] px-5 pb-4 pt-4">
+        <div className="shrink-0 border-t border-white/[0.14] bg-[#14072b] px-5 pb-4 pt-4">
           <button
             onClick={handleLogout}
             className="flex w-full items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/20"
@@ -795,28 +845,29 @@ function Dashboard() {
             Logout
           </button>
 
-          <p className="mt-4 text-center text-[9px] font-semibold tracking-[1.5px] text-gray-600">
+          <p className="mt-4 text-center text-[11px] font-semibold tracking-[1.5px] text-gray-500">
             SQUADUP ESPORTS PLATFORM
           </p>
         </div>
       </aside>
 
       {/* MAIN CONTENT */}
-      <main className="min-h-screen lg:ml-[245px]">
+      <main className="min-h-screen lg:ml-[260px]">
 
         {/* TOPBAR */}
-        <header className="sticky top-0 z-30 flex h-[82px] items-center justify-between border-b border-white/10 bg-[#171616]/95 px-5 backdrop-blur-xl md:px-8">
-          <div className="flex items-center gap-4">
+        <header className="sticky top-0 z-30 flex h-[82px] items-center justify-between border-b border-white/[0.14] bg-[#170a31]/75 px-5 backdrop-blur-xl md:px-8">
+          <div className="flex min-w-0 items-center gap-4">
             <button
-              className="text-gray-300 lg:hidden"
+              className="rounded-lg p-1.5 text-gray-200 hover:bg-white/10 lg:hidden"
               onClick={() => setMobileMenu(true)}
+              aria-label="Open menu"
             >
               <Menu size={24} />
             </button>
 
-            <div>
-              <h1 className="text-lg font-bold md:text-xl">{activeTab}</h1>
-              <p className="hidden text-xs text-gray-500 sm:block">
+            <div className="min-w-0">
+              <h1 className="truncate text-xl sm:text-2xl md:text-3xl">{activeTab}</h1>
+              <p className="hidden text-sm text-gray-400 lg:block">
                 Welcome to your competitive gaming hub.
               </p>
             </div>
@@ -835,7 +886,7 @@ function Dashboard() {
                   setPage(1);
                 }}
                 placeholder="Search players, squads..."
-                className="w-64 rounded-full border border-white/10 bg-white/5 py-2.5 pl-11 pr-4 text-xs outline-none focus:border-purple-400"
+                className="w-72 rounded-full border border-white/20 bg-white/[0.08] py-2.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
               />
             </div>
 
@@ -843,21 +894,21 @@ function Dashboard() {
               type="button"
               onClick={() => changeTab('My Registrations')}
               title={notifCount > 0 ? `${notifCount} update(s)` : 'No new updates'}
-              className="relative rounded-full p-2 text-gray-300 hover:bg-white/5"
+              className="relative rounded-full p-2 text-gray-200 hover:bg-white/10"
             >
               <Bell size={20} />
               {notifCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple-500 px-1 text-[9px] font-black text-white">
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500 px-1 text-[11px] font-black text-white">
                   {notifCount > 9 ? '9+' : notifCount}
                 </span>
               )}
             </button>
 
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-2 py-2 md:px-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-purple-500/20 text-xs font-black text-purple-300">
-                P
+            <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 md:px-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-violet-500 text-sm font-black text-white">
+                {userName.slice(0, 1).toUpperCase()}
               </div>
-              <span className="hidden text-sm font-semibold sm:block">Player</span>
+              <span className="hidden max-w-[120px] truncate text-sm font-semibold sm:block">{userName}</span>
               <ChevronDown size={15} className="text-gray-400" />
             </div>
           </div>
@@ -878,38 +929,55 @@ function Dashboard() {
                 setPage(1);
               }}
               placeholder="Search players, squads..."
-              className="w-full rounded-xl border border-white/10 bg-white/5 py-3 pl-11 pr-4 text-sm outline-none focus:border-purple-400"
+              className="w-full rounded-xl border border-white/20 bg-white/[0.08] py-3 pl-11 pr-4 text-[15px] outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
             />
           </div>
 
+          <div key={activeTab} className="stagger space-y-7">
           {activeTab === 'Dashboard' && (
             <>
               {/* HERO */}
-              <section className="relative min-h-[300px] overflow-hidden rounded-[26px] border border-white/10 bg-gradient-to-r from-[#28202F] via-[#211C26] to-[#171616] p-7 md:p-10">
-                <div className="absolute -right-10 -top-20 h-80 w-80 rounded-full bg-purple-600/20 blur-[90px]" />
+              <section className="relative overflow-hidden rounded-[28px] border border-white/[0.16] bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-6 sm:p-8 md:min-h-[360px] md:p-10 lg:p-12">
+                <div className="anim-drift absolute -left-20 -top-32 h-96 w-96 rounded-full bg-purple-500/40 blur-[100px]" />
+                <div className="anim-drift absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-cyan-400/25 blur-[100px]" style={{ animationDelay: '-6s' }} />
 
-                <div className="absolute right-0 top-0 hidden h-full w-[48%] items-center justify-center md:flex">
-                  <div className="absolute right-10 top-8 h-64 w-64 rounded-full border border-purple-400/20" />
-                  <div className="absolute right-20 top-16 h-48 w-48 rounded-full border border-purple-400/20" />
-                  <div className="relative flex h-60 w-60 items-center justify-center rounded-full bg-gradient-to-br from-purple-500/30 to-transparent">
-                    <div className="text-purple-200">
-                      <Gamepad2 size={110} strokeWidth={1} />
+                {/* squad art (tablet / desktop) */}
+                <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-[44%] md:block xl:w-[52%]">
+                  <div className="anim-orbit absolute right-10 top-1/2 h-[420px] w-[420px] -translate-y-1/2 rounded-full border border-dashed border-white/20" />
+                  <div className="anim-orbit-rev absolute right-28 top-1/2 h-[270px] w-[270px] -translate-y-1/2 rounded-full border border-purple-300/30" />
+
+                  <div className="anim-float absolute bottom-0 left-[2%] h-[60%] w-[30%]" style={{ animationDelay: '-1.2s' }}>
+                    <Operator color="#3FD8FF" variant={1} height="100%" backdrop={false} />
+                  </div>
+                  <div className="absolute bottom-0 left-1/2 z-10 h-[90%] w-[40%] -translate-x-1/2">
+                    <div className="anim-float h-full" style={{ animationDelay: '-0.4s' }}>
+                      <Operator color="#FF4D94" variant={2} height="100%" backdrop={false} />
                     </div>
+                  </div>
+                  <div className="anim-float absolute bottom-0 right-[1%] h-[64%] w-[30%]" style={{ animationDelay: '-2.6s' }}>
+                    <Operator color="#FFB84D" variant={3} height="100%" backdrop={false} />
+                  </div>
+
+                  <div className="anim-float absolute left-[6%] top-10 flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold backdrop-blur" style={{ animationDelay: '-3s' }}>
+                    <Trophy size={14} className="text-amber-300" /> Scrim ready
+                  </div>
+                  <div className="anim-float absolute right-[6%] top-20 flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold backdrop-blur" style={{ animationDelay: '-1.8s' }}>
+                    <Users size={14} className="text-cyan-300" /> 4/4 squad
                   </div>
                 </div>
 
-                <div className="relative z-10 max-w-xl">
-                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-400/30 bg-purple-500/10 px-4 py-2 text-[10px] font-bold tracking-[1.5px] text-purple-300">
-                    <Target size={13} />
+                <div className="relative z-10 max-w-md xl:max-w-xl">
+                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-purple-300/30 bg-purple-500/15 px-4 py-2 text-xs font-bold tracking-[1.5px] text-purple-200">
+                    <Target size={14} />
                     BGMI TEAM FINDER & SCRIM PLATFORM
                   </div>
 
-                  <h2 className="text-4xl font-black leading-[1.12] tracking-tight md:text-5xl">
+                  <h2 className="text-5xl md:text-6xl">
                     Build Your
-                    <span className="block text-purple-400">Perfect Squad.</span>
+                    <span className="block bg-gradient-to-r from-purple-400 to-cyan-300 bg-clip-text text-transparent">Perfect Squad.</span>
                   </h2>
 
-                  <p className="mt-4 max-w-md text-sm leading-6 text-gray-300">
+                  <p className="mt-5 max-w-md text-base leading-7 text-gray-300">
                     Discover skilled BGMI players, join competitive squads
                     and register for scrims — all in one place.
                   </p>
@@ -917,26 +985,42 @@ function Dashboard() {
                   <div className="mt-7 flex flex-wrap gap-3">
                     <button
                       onClick={() => changeTab('Find Players')}
-                      className="flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-purple-500"
+                      className="flex items-center gap-2 rounded-xl bg-purple-600 px-6 py-3.5 text-[15px] font-bold text-white transition hover:bg-purple-500"
                     >
-                      <UserRoundSearch size={17} />
+                      <UserRoundSearch size={18} />
                       Find Players
                       <ArrowRight size={16} />
                     </button>
 
                     <button
                       onClick={() => changeTab('Find Squads')}
-                      className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-bold text-white transition hover:bg-white/10"
+                      className="flex items-center gap-2 rounded-xl border border-white/25 bg-white/[0.08] px-6 py-3.5 text-[15px] font-bold text-white transition hover:bg-white/15"
                     >
-                      <Users size={17} />
+                      <Users size={18} />
                       Find Squads
                     </button>
+                  </div>
+                </div>
+
+                {/* squad art (phones) */}
+                <div className="pointer-events-none relative z-0 -mx-6 -mb-6 mt-6 h-[200px] overflow-hidden sm:-mx-8 sm:-mb-8 sm:h-[230px] md:hidden">
+                  <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#1A0C38] to-transparent" />
+                  <div className="anim-float absolute bottom-0 left-[3%] h-[150px] w-[36%] sm:h-[190px]" style={{ animationDelay: '-1.2s' }}>
+                    <Operator color="#3FD8FF" variant={1} height="100%" backdrop={false} />
+                  </div>
+                  <div className="anim-float absolute bottom-0 right-[2%] h-[150px] w-[36%] sm:h-[190px]" style={{ animationDelay: '-2.6s' }}>
+                    <Operator color="#FFB84D" variant={3} height="100%" backdrop={false} />
+                  </div>
+                  <div className="absolute bottom-0 left-1/2 z-10 h-[185px] w-[46%] -translate-x-1/2 sm:h-[225px]">
+                    <div className="anim-float h-full" style={{ animationDelay: '-0.4s' }}>
+                      <Operator color="#FF4D94" variant={2} height="100%" backdrop={false} />
+                    </div>
                   </div>
                 </div>
               </section>
 
               {/* STATS */}
-              <section className="grid grid-cols-2 gap-3 rounded-2xl bg-[#F2EDE4] p-5 text-[#201B26] md:grid-cols-4 md:p-6">
+              <section className="glass grid grid-cols-2 gap-3 rounded-2xl p-3 md:grid-cols-4 md:p-4">
                 <Stat icon={<Users />} value={String(pagination.totalPlayers)} label="Registered Players" />
                 <Stat icon={<Shield />} value={String(totalSquads)} label="Open Squads" />
                 <Stat icon={<CalendarDays />} value="--" label="Scrims Hosted" />
@@ -946,29 +1030,29 @@ function Dashboard() {
               {/* DISCOVER PLAYERS AND SQUADS */}
               <section className="grid gap-6 xl:grid-cols-2">
 
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                <div className="min-w-0">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
                       <UserRoundSearch className="text-purple-400" size={22} />
-                      <h2 className="text-xl font-bold">Discover Players</h2>
+                      <h2 className="text-xl sm:text-2xl">Discover Players</h2>
                     </div>
                     <button
                       onClick={() => changeTab('Find Players')}
-                      className="flex items-center gap-1 text-xs font-semibold text-purple-400"
+                      className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-purple-300 hover:text-purple-200"
                     >
                       View All <ArrowRight size={14} />
                     </button>
                   </div>
 
-                  <div className="overflow-hidden rounded-2xl bg-[#F2EDE4] p-4 text-[#201B26] md:p-5">
+                  <div className="glass overflow-hidden rounded-2xl p-4 md:p-5">
                     {loadingPlayers ? (
                       <p className="py-8 text-center text-sm text-gray-500">Loading players...</p>
                     ) : playersError ? (
-                      <p className="py-8 text-center text-sm text-red-600">{playersError}</p>
+                      <p className="py-8 text-center text-sm text-red-400">{playersError}</p>
                     ) : players.length === 0 ? (
                       <p className="py-8 text-center text-sm text-gray-500">No player profiles found yet.</p>
                     ) : (
-                      <div className="divide-y divide-[#DED8CE]">
+                      <div className="divide-y divide-white/10">
                         {players.slice(0, 4).map((player) => (
                           <PlayerRow
                             key={player._id}
@@ -981,29 +1065,29 @@ function Dashboard() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+                <div className="min-w-0">
+                  <div className="mb-4 flex items-center justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
                       <Users className="text-purple-400" size={22} />
-                      <h2 className="text-xl font-bold">Discover Squads</h2>
+                      <h2 className="text-xl sm:text-2xl">Discover Squads</h2>
                     </div>
                     <button
                       onClick={() => changeTab('Find Squads')}
-                      className="flex items-center gap-1 text-xs font-semibold text-purple-400"
+                      className="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-purple-300 hover:text-purple-200"
                     >
                       View All <ArrowRight size={14} />
                     </button>
                   </div>
 
-                  <div className="overflow-hidden rounded-2xl bg-[#F2EDE4] p-4 text-[#201B26] md:p-5">
+                  <div className="glass overflow-hidden rounded-2xl p-4 md:p-5">
                     {loadingSquads ? (
                       <p className="py-8 text-center text-sm text-gray-500">Loading squads...</p>
                     ) : squadsError ? (
                       <div className="py-8 text-center">
-                        <p className="text-sm text-red-600">{squadsError}</p>
+                        <p className="text-sm text-red-400">{squadsError}</p>
                         <button
                           onClick={() => setSquadRefresh((current) => current + 1)}
-                          className="mt-3 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold"
+                          className="mt-3 rounded-lg border border-white/25 px-3 py-2 text-xs font-bold text-white hover:border-purple-400 hover:bg-white/[0.07]"
                         >
                           Retry
                         </button>
@@ -1013,7 +1097,7 @@ function Dashboard() {
                         No open squads found yet.
                       </p>
                     ) : (
-                      <div className="divide-y divide-[#DED8CE]">
+                      <div className="divide-y divide-white/10">
                         {squadList.map((squad) => {
                           const squadName = squad.squadName || 'Unnamed Squad';
                           const initials = squadName
@@ -1028,12 +1112,12 @@ function Dashboard() {
                           return (
                             <div key={squad._id} className="flex items-center justify-between gap-3 py-4">
                               <div className="flex min-w-0 items-center gap-3">
-                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#29232E] text-xs font-black text-purple-300">
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-purple-500/40 to-violet-500/20 text-sm font-black text-white ring-1 ring-white/15">
                                   {initials || 'SQ'}
                                 </div>
                                 <div className="min-w-0">
                                   <p className="truncate text-sm font-bold">{squadName}</p>
-                                  <p className="mt-1 text-[10px] text-[#756D77]">
+                                  <p className="mt-1 text-xs text-gray-400">
                                     {squad.region || 'Region not specified'} · {squad.game} · {memberCount}/4
                                   </p>
                                 </div>
@@ -1041,7 +1125,7 @@ function Dashboard() {
 
                               <button
                                 onClick={() => changeTab('Find Squads')}
-                                className="shrink-0 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold"
+                                className="shrink-0 rounded-lg border border-white/25 px-3 py-2 text-xs font-bold text-white hover:border-purple-400 hover:bg-white/[0.07]"
                               >
                                 View Squad
                               </button>
@@ -1075,14 +1159,14 @@ function Dashboard() {
           {activeTab === 'Find Players' && (
             <section>
               <div className="mb-7">
-                <h2 className="text-2xl font-black md:text-3xl">Find Your Teammates</h2>
-                <p className="mt-2 text-sm text-gray-400">
+                <h2 className="text-4xl md:text-5xl">Find Your Teammates</h2>
+                <p className="mt-2 text-base text-gray-300">
                   Discover players and build your perfect squad.
                 </p>
               </div>
 
               {/* FILTERS */}
-              <div className="mb-6 rounded-2xl border border-white/10 bg-[#242127] p-4 md:p-5">
+              <div className="mb-6 rounded-2xl glass p-4 md:p-5">
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <select
                     value={selectedGame}
@@ -1090,7 +1174,7 @@ function Dashboard() {
                       setSelectedGame(event.target.value);
                       setPage(1);
                     }}
-                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                    className="rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                   >
                     {gameOptions.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -1105,7 +1189,7 @@ function Dashboard() {
                       setSelectedRole(event.target.value);
                       setPage(1);
                     }}
-                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                    className="rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                   >
                     <option value="">All Roles</option>
                     {roleOptions.map((role) => (
@@ -1120,7 +1204,7 @@ function Dashboard() {
                       setPage(1);
                     }}
                     placeholder="Enter region"
-                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                    className="rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                   />
 
                   <select
@@ -1129,7 +1213,7 @@ function Dashboard() {
                       setSelectedMode(event.target.value);
                       setPage(1);
                     }}
-                    className="rounded-xl border border-white/10 bg-[#171616] px-4 py-3 text-sm text-white outline-none focus:border-purple-400"
+                    className="rounded-xl border border-white/20 bg-[#170a31]/80 px-4 py-3 text-[15px] text-white outline-none transition focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
                   >
                     {modeOptions.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -1146,7 +1230,7 @@ function Dashboard() {
 
                   <button
                     onClick={resetFilters}
-                    className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-gray-300 hover:border-purple-400 hover:text-white"
+                    className="flex items-center gap-2 rounded-lg border border-white/[0.16] px-3 py-2 text-xs font-semibold text-gray-300 hover:border-purple-400 hover:text-white"
                   >
                     <RefreshCw size={13} />
                     Reset Filters
@@ -1156,7 +1240,7 @@ function Dashboard() {
 
               {/* PLAYER RESULTS */}
               {loadingPlayers ? (
-                <div className="rounded-2xl border border-white/10 bg-[#242127] py-16 text-center">
+                <div className="rounded-2xl glass py-16 text-center">
                   <RefreshCw className="mx-auto animate-spin text-purple-400" size={30} />
                   <p className="mt-4 text-sm text-gray-400">Finding players...</p>
                 </div>
@@ -1171,7 +1255,7 @@ function Dashboard() {
                   </button>
                 </div>
               ) : players.length === 0 ? (
-                <div className="rounded-2xl border border-white/10 bg-[#242127] py-16 text-center">
+                <div className="rounded-2xl glass py-16 text-center">
                   <Users className="mx-auto text-gray-500" size={38} />
                   <h3 className="mt-4 text-lg font-bold">No Players Found</h3>
                   <p className="mt-2 text-sm text-gray-400">
@@ -1201,7 +1285,7 @@ function Dashboard() {
                     <button
                       disabled={page <= 1}
                       onClick={() => setPage((previous) => previous - 1)}
-                      className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-lg border border-white/[0.16] px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Previous
                     </button>
@@ -1213,7 +1297,7 @@ function Dashboard() {
                     <button
                       disabled={page >= pagination.totalPages}
                       onClick={() => setPage((previous) => previous + 1)}
-                      className="rounded-lg border border-white/10 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-lg border border-white/[0.16] px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Next
                     </button>
@@ -1274,8 +1358,9 @@ function Dashboard() {
           )}
 
           {activeTab === 'My Squad' && <MySquad />}
+          </div>
 
-          <footer className="border-t border-white/10 py-6 text-center text-xs text-gray-600">
+          <footer className="border-t border-white/[0.16] py-6 text-center text-xs text-gray-600">
             © 2026 SquadUp. Built for the competitive gaming community.
           </footer>
         </div>
@@ -1283,18 +1368,30 @@ function Dashboard() {
 
       {/* SCRIM DETAILS AND REGISTRATION MODAL */}
       {selectedScrim && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4" onClick={() => setSelectedScrim(null)}>
-          <div className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#242127] p-6" onClick={(event) => event.stopPropagation()}>
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#0b0418]/85 p-4 backdrop-blur-sm" onClick={() => setSelectedScrim(null)}>
+          <div className="anim-pop max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-[22px] border border-white/20 bg-[#26124d] p-5 shadow-2xl shadow-black/50 sm:p-6" onClick={(event) => event.stopPropagation()}>
+            <div className="relative -mx-5 -mt-5 mb-5 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] sm:-mx-6 sm:-mt-6">
+              <div
+                className="absolute inset-0"
+                style={{ background: `radial-gradient(circle at 85% 30%, ${GAME_COLORS[selectedScrim.game] || '#FF4D94'}66, transparent 60%)` }}
+              />
+              <span className="pointer-events-none absolute -bottom-3 left-5 max-w-[95%] select-none whitespace-nowrap font-display text-6xl font-extrabold uppercase leading-none tracking-wide text-white/10">
+                {selectedScrim.map || selectedScrim.game}
+              </span>
+              <div className="absolute right-5 top-5 rounded-xl bg-white/10 p-3 text-white backdrop-blur">
+                <Swords size={22} />
+              </div>
+            </div>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-300">{selectedScrim.game} · {selectedScrim.mode}</span>
-                <h2 className="mt-3 text-2xl font-black">{selectedScrim.title}{selectedScrim.scrimNumber ? <span className="ml-2 text-sm font-semibold text-gray-500">#{selectedScrim.scrimNumber}</span> : null}</h2>
+                <span className="rounded-md bg-purple-500/15 px-2 py-1 text-xs font-bold text-purple-300">{selectedScrim.game} · {selectedScrim.mode}</span>
+                <h2 className="mt-3 text-3xl">{selectedScrim.title}{selectedScrim.scrimNumber ? <span className="ml-2 text-sm font-semibold text-gray-500">#{selectedScrim.scrimNumber}</span> : null}</h2>
                 <p className="mt-1 text-sm text-gray-400">{selectedScrim.region || 'Region not specified'} · {selectedScrim.map || 'Map not specified'}</p>
               </div>
               <button onClick={() => setSelectedScrim(null)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
             </div>
             {selectedScrim.description && <p className="mt-4 text-sm leading-6 text-gray-300">{selectedScrim.description}</p>}
-            <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white/5 p-4 text-xs text-gray-300">
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white/[0.07] p-4 text-xs text-gray-300">
               <p>Starts: <span className="text-white">{new Date(selectedScrim.startsAt).toLocaleString()}</span></p>
               <p>Slots: <span className="text-white">{selectedScrim.confirmedSlots || 0}/{selectedScrim.maxSlots}</span></p>
               <p>Registration opens: <span className="text-white">{new Date(selectedScrim.registrationOpensAt).toLocaleString()}</span></p>
@@ -1302,7 +1399,7 @@ function Dashboard() {
             </div>
             {selectedScrim.mode === 'DUO' && (
               <label className="mt-5 block text-xs font-semibold text-gray-300">Choose teammate
-                <select value={scrimPartnerId} onChange={(event) => setScrimPartnerId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white">
+                <select value={scrimPartnerId} onChange={(event) => setScrimPartnerId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white">
                   <option value="">Select a player</option>
                   {players.map((player) => {
                     const userId = typeof player.user === 'string' ? player.user : player.user?._id;
@@ -1316,7 +1413,7 @@ function Dashboard() {
             )}
             {selectedScrim.mode === 'SQUAD' && (
               <label className="mt-5 block text-xs font-semibold text-gray-300">Choose your squad
-                <select value={selectedScrimSquadId} onChange={(event) => setSelectedScrimSquadId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white">
+                <select value={selectedScrimSquadId} onChange={(event) => setSelectedScrimSquadId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white">
                   <option value="">Select an eligible squad</option>
                   {scrimSquads.filter((squad) => { let me = {}; try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; } const ownerId = typeof squad.owner === 'string' ? squad.owner : squad.owner?._id; return squad.game === selectedScrim.game && ownerId === (me._id || me.id) && (squad.members?.length || 0) === 4; }).map((squad) => <option key={squad._id} value={squad._id}>{squad.squadName || 'Squad'} · 4/4</option>)}
                 </select>
@@ -1349,7 +1446,7 @@ function Dashboard() {
                   )}
 
                   {isCreator && (
-                    <div className="mt-5 rounded-xl border border-purple-400/20 bg-white/5 p-4">
+                    <div className="mt-5 rounded-xl border border-purple-400/20 bg-white/[0.07] p-4">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-bold text-purple-200">Host panel · Registrations ({scrimRegistrations.length}) · Pending ({scrimRegistrations.filter((reg) => reg.status === 'PENDING').length})</h3>
                         <button onClick={() => loadScrimRegistrations(selectedScrim._id)} className="text-xs text-gray-400 hover:text-white">Refresh</button>
@@ -1359,7 +1456,7 @@ function Dashboard() {
                       ) : (
                         <div className="mt-3 max-h-56 space-y-2 overflow-y-auto pr-1">
                           {scrimRegistrations.map((reg) => (
-                            <div key={reg._id} className="flex items-center justify-between gap-3 rounded-lg bg-[#17151A] px-3 py-2 text-xs">
+                            <div key={reg._id} className="flex items-center justify-between gap-3 rounded-lg bg-[#170a31]/80 px-3 py-2 text-xs">
                               <div className="min-w-0">
                                 <p className="truncate font-semibold text-white">{regLabel(reg)}</p>
                                 <p className="text-gray-400">{reg.status === 'CONFIRMED' ? `Slot #${reg.slotNumber}` : reg.status === 'PENDING' ? 'Pending approval' : 'Waitlisted'}{reg.checkedInAt ? ' · Checked in' : ''}</p>
@@ -1390,7 +1487,7 @@ function Dashboard() {
                     {canEdit && <button onClick={openEditScrim} className="rounded-xl border border-purple-400/40 px-5 py-3 text-sm font-bold text-purple-200 hover:bg-purple-500/10">Edit Scrim</button>}
                     {isCreator && <button disabled={hostBusy} onClick={handleDeleteScrim} className="rounded-xl border border-red-400/40 px-5 py-3 text-sm font-bold text-red-300 hover:bg-red-500/10 disabled:opacity-50">{hostBusy ? 'Please wait...' : 'Delete Scrim'}</button>}
                     <button onClick={handleJoinScrim} disabled={scrimJoinBusy || scrimJoinOptionsLoading || status !== 'REGISTRATION_OPEN' || alreadyRegistered} className="flex-1 rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50">{scrimJoinBusy ? 'Registering...' : myRegs.some((reg) => reg.status === 'REJECTED') ? 'Rejected by Host' : alreadyRegistered ? 'Request Sent' : 'Request to Join'}</button>
-                    <button onClick={() => setSelectedScrim(null)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300">Close</button>
+                    <button onClick={() => setSelectedScrim(null)} className="rounded-xl border border-white/[0.16] px-5 py-3 text-sm font-bold text-gray-300">Close</button>
                   </div>
                   {status !== 'REGISTRATION_OPEN' && <p className="mt-3 text-xs text-yellow-300">Registration is not currently open for this scrim.</p>}
                 </>
@@ -1402,27 +1499,27 @@ function Dashboard() {
 
       {/* EDIT SCRIM MODAL */}
       {showEditScrim && selectedScrim && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-black/85 p-4" onClick={() => !editingScrim && setShowEditScrim(false)}>
-          <form onSubmit={handleUpdateScrim} onClick={(event) => event.stopPropagation()} className="my-6 w-full max-w-2xl rounded-2xl border border-purple-400/20 bg-[#242127] p-6">
+        <div className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-[#0b0418]/90 p-4 backdrop-blur-sm" onClick={() => !editingScrim && setShowEditScrim(false)}>
+          <form onSubmit={handleUpdateScrim} onClick={(event) => event.stopPropagation()} className="anim-pop my-6 w-full max-w-2xl rounded-[22px] border border-white/20 bg-[#26124d] p-5 shadow-2xl shadow-black/50 sm:p-6">
             <div className="mb-5 flex items-center justify-between gap-3">
-              <div><h2 className="text-xl font-black">Edit Scrim</h2><p className="mt-1 text-xs text-gray-400">Update the details of your scrim.</p></div>
+              <div><h2 className="text-3xl">Edit Scrim</h2><p className="mt-1 text-xs text-gray-400">Update the details of your scrim.</p></div>
               <button type="button" disabled={editingScrim} onClick={() => setShowEditScrim(false)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-xs font-semibold text-gray-300">Scrim Title<input required maxLength={80} value={editScrimForm.title} onChange={(e) => setEditScrimForm((v) => ({ ...v, title: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
-              <label className="text-xs font-semibold text-gray-300">Map<input value={editScrimForm.map} onChange={(e) => setEditScrimForm((v) => ({ ...v, map: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
-              <label className="text-xs font-semibold text-gray-300">Region<input value={editScrimForm.region} onChange={(e) => setEditScrimForm((v) => ({ ...v, region: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
-              <label className="text-xs font-semibold text-gray-300">Scrim Starts At<input type="datetime-local" required value={editScrimForm.startsAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, startsAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
-              <label className="text-xs font-semibold text-gray-300">Registration Opens<input type="datetime-local" required value={editScrimForm.registrationOpensAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationOpensAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
-              <label className="text-xs font-semibold text-gray-300">Registration Closes<input type="datetime-local" required value={editScrimForm.registrationClosesAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationClosesAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+              <label className="text-xs font-semibold text-gray-300">Scrim Title<input required maxLength={80} value={editScrimForm.title} onChange={(e) => setEditScrimForm((v) => ({ ...v, title: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Map<input value={editScrimForm.map} onChange={(e) => setEditScrimForm((v) => ({ ...v, map: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Region<input value={editScrimForm.region} onChange={(e) => setEditScrimForm((v) => ({ ...v, region: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+              <label className="text-xs font-semibold text-gray-300">Scrim Starts At<input type="datetime-local" required value={editScrimForm.startsAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, startsAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+              <label className="text-xs font-semibold text-gray-300">Registration Opens<input type="datetime-local" required value={editScrimForm.registrationOpensAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationOpensAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+              <label className="text-xs font-semibold text-gray-300">Registration Closes<input type="datetime-local" required value={editScrimForm.registrationClosesAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationClosesAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
             </div>
-            <label className="mt-4 block text-xs font-semibold text-gray-300">Description<textarea rows={4} maxLength={500} value={editScrimForm.description} onChange={(e) => setEditScrimForm((v) => ({ ...v, description: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
+            <label className="mt-4 block text-xs font-semibold text-gray-300">Description<textarea rows={4} maxLength={500} value={editScrimForm.description} onChange={(e) => setEditScrimForm((v) => ({ ...v, description: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
             <p className="mt-3 text-[11px] text-gray-500">Game, mode and slot capacity cannot be changed after creation.</p>
             {editScrimError && <p className="mt-3 text-sm text-red-400">{editScrimError}</p>}
             {editScrimSuccess && <p className="mt-3 text-sm text-green-400">{editScrimSuccess}</p>}
             <div className="mt-5 flex flex-wrap gap-3">
               <button type="submit" disabled={editingScrim} className="rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-60">{editingScrim ? 'Saving...' : 'Save Changes'}</button>
-              <button type="button" disabled={editingScrim} onClick={() => setShowEditScrim(false)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300">Cancel</button>
+              <button type="button" disabled={editingScrim} onClick={() => setShowEditScrim(false)} className="rounded-xl border border-white/[0.16] px-5 py-3 text-sm font-bold text-gray-300">Cancel</button>
             </div>
           </form>
         </div>
@@ -1431,16 +1528,16 @@ function Dashboard() {
       {/* PUBLIC PLAYER PROFILE MODAL */}
       {selectedPlayer && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0b0418]/85 p-4 backdrop-blur-sm"
           onClick={() => setSelectedPlayer(null)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#242127] p-6"
+            className="anim-pop max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-[22px] border border-white/20 bg-[#26124d] p-5 shadow-2xl shadow-black/50 sm:p-6"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-2xl font-black">{selectedPlayer.displayName}</h2>
+                <h2 className="text-4xl">{selectedPlayer.displayName}</h2>
                 <p className="mt-1 text-sm text-purple-300">
                   {selectedPlayer.region || 'Region not specified'}
                 </p>
@@ -1459,14 +1556,14 @@ function Dashboard() {
             </p>
 
             <div className="mt-6">
-              <h3 className="mb-3 font-bold">Gaming Details</h3>
+              <h3 className="mb-3 text-2xl">Gaming Details</h3>
 
               {selectedPlayer.games?.length ? (
                 <div className="space-y-3">
                   {selectedPlayer.games.map((game, index) => (
                     <div
                       key={`${game.game}-${index}`}
-                      className="rounded-xl border border-white/10 bg-white/5 p-4"
+                      className="rounded-xl border border-white/[0.16] bg-white/[0.07] p-4"
                     >
                       <p className="font-bold text-purple-300">{game.game}</p>
                       <p className="mt-2 text-sm text-gray-300">
@@ -1512,6 +1609,7 @@ function Dashboard() {
 // PLAYER CARD
 function PlayerCard({ player, onView }) {
   const game = player.games?.[0];
+  const accent = GAME_COLORS[game?.game] || '#FF4D94';
 
   const initials = (player.displayName || 'P')
     .split(' ')
@@ -1521,58 +1619,68 @@ function PlayerCard({ player, onView }) {
     .toUpperCase();
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50">
-      <div className="flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-purple-500/20 text-sm font-black text-purple-300">
+    <div className="lift glass overflow-hidden rounded-2xl transition hover:border-purple-400/50">
+      <div className="relative h-32 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
+        <div
+          className="absolute inset-0"
+          style={{ background: `radial-gradient(circle at 70% 40%, ${accent}55, transparent 60%)` }}
+        />
+        <div className="pointer-events-none absolute inset-x-0 top-0 mx-auto w-[200px]">
+          <Operator color={accent} variant={ROLE_VARIANT[game?.role] || 1} height={128} align="min" backdrop={false} />
+        </div>
+
+        {game?.game && (
+          <span className="absolute left-3 top-3 rounded-full bg-black/40 px-3 py-1 text-xs font-bold text-white backdrop-blur">
+            {GAME_LABELS[game.game] || game.game}
+          </span>
+        )}
+
+        <CheckCircle2 className="absolute right-3 top-3 text-purple-200" size={20} />
+      </div>
+
+      <div className="p-5">
+        <div className="relative z-10 -mt-12 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-gradient-to-br from-purple-500 to-violet-600 text-base font-black text-white shadow-lg shadow-purple-950/50">
           {initials}
         </div>
 
-        <div className="min-w-0">
-          <h3 className="truncate font-bold">{player.displayName}</h3>
+        <div className="mt-3 min-w-0">
+          <h3 className="truncate text-2xl">{player.displayName}</h3>
           <p className="mt-1 text-xs text-gray-400">
             {player.region || 'Region not specified'}
           </p>
         </div>
 
-        <CheckCircle2 className="ml-auto shrink-0 text-purple-400" size={18} />
-      </div>
-
-      <p className="mt-4 line-clamp-2 min-h-10 text-xs leading-5 text-gray-400">
-        {player.bio || 'This player has not added a bio yet.'}
-      </p>
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        {game?.game && (
-          <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-300">
-            {game.game}
-          </span>
-        )}
-
-        {game?.role && (
-          <span className="rounded-md bg-white/10 px-2 py-1 text-[10px] font-semibold text-gray-300">
-            {game.role}
-          </span>
-        )}
-
-        {game?.preferredMode && (
-          <span className="rounded-md bg-white/10 px-2 py-1 text-[10px] font-semibold text-gray-300">
-            {game.preferredMode}
-          </span>
-        )}
-      </div>
-
-      {game?.inGameName && (
-        <p className="mt-4 text-xs text-gray-400">
-          IGN: <span className="font-semibold text-white">{game.inGameName}</span>
+        <p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-gray-300">
+          {player.bio || 'This player has not added a bio yet.'}
         </p>
-      )}
 
-      <button
-        onClick={onView}
-        className="mt-5 w-full rounded-xl bg-purple-600 py-3 text-xs font-bold text-white transition hover:bg-purple-500"
-      >
-        View Public Profile
-      </button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {game?.role && (
+            <span className="rounded-md bg-purple-500/20 px-2.5 py-1 text-xs font-bold text-purple-200">
+              {game.role}
+            </span>
+          )}
+
+          {game?.preferredMode && (
+            <span className="rounded-md bg-white/10 px-2.5 py-1 text-xs font-semibold text-gray-200">
+              {game.preferredMode}
+            </span>
+          )}
+        </div>
+
+        {game?.inGameName && (
+          <p className="mt-4 text-sm text-gray-400">
+            IGN: <span className="font-semibold text-white">{game.inGameName}</span>
+          </p>
+        )}
+
+        <button
+          onClick={onView}
+          className="mt-5 w-full rounded-xl bg-purple-600 py-3 text-sm font-bold text-white transition hover:bg-purple-500"
+        >
+          View Public Profile
+        </button>
+      </div>
     </div>
   );
 }
@@ -1585,16 +1693,16 @@ function PlayerRow({ player, onView }) {
   return (
     <div className="flex items-center justify-between gap-3 py-4">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-100 text-xs font-black text-purple-700">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-500/25 text-xs font-black text-purple-100 ring-1 ring-white/15">
           {(player.displayName || 'P').slice(0, 2).toUpperCase()}
         </div>
 
         <div className="min-w-0">
           <p className="truncate text-sm font-bold">
             {player.displayName}
-            <CheckCircle2 size={13} className="ml-1 inline text-purple-600" />
+            <CheckCircle2 size={13} className="ml-1 inline text-purple-300" />
           </p>
-          <p className="mt-1 text-[10px] text-[#756D77]">
+          <p className="mt-1 text-xs text-gray-400">
             {game?.role || 'Player'} · {player.region || 'Region not specified'}
           </p>
         </div>
@@ -1602,7 +1710,7 @@ function PlayerRow({ player, onView }) {
 
       <button
         onClick={onView}
-        className="shrink-0 rounded-lg border border-[#BEB6AB] px-3 py-2 text-xs font-bold transition hover:border-purple-500 hover:text-purple-700"
+        className="shrink-0 rounded-lg border border-white/25 px-3 py-2 text-xs font-bold text-white hover:border-purple-400 hover:bg-white/[0.07] transition hover:border-purple-400 hover:text-purple-200"
       >
         View
       </button>
@@ -1614,11 +1722,13 @@ function PlayerRow({ player, onView }) {
 // STATS
 function Stat({ icon, value, label }) {
   return (
-    <div className="flex items-center gap-3 border-b border-[#DAD2C6] py-3 last:border-0 md:border-b-0 md:border-r md:px-4 md:py-2 md:last:border-0">
-      <div className="text-purple-700">{icon}</div>
-      <div>
-        <p className="text-xl font-black md:text-2xl">{value}</p>
-        <p className="mt-1 text-[10px] font-medium text-[#756D77] md:text-xs">
+    <div className="lift flex items-center gap-4 rounded-xl border border-white/[0.16] bg-white/[0.06] p-4">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-purple-500/20 text-purple-300">
+        {icon}
+      </div>
+      <div className="min-w-0">
+        <p className="score-text text-4xl">{value}</p>
+        <p className="mt-1 text-xs font-medium text-gray-300 md:text-sm">
           {label}
         </p>
       </div>
@@ -1730,12 +1840,12 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Trophy size={22} className="text-purple-400" />
-          <h2 className="text-xl font-bold">Featured Scrims</h2>
+          <h2 className="text-xl sm:text-2xl">Featured Scrims</h2>
         </div>
         <button
           type="button"
           onClick={() => { setShowCreateForm((value) => !value); setFormError(''); setFormSuccess(''); }}
-          className="rounded-xl bg-purple-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-purple-500"
+          className="shrink-0 whitespace-nowrap rounded-xl bg-purple-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-purple-500"
         >
           {showCreateForm ? 'Close Form' : '+ Create Scrim'}
         </button>
@@ -1747,7 +1857,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
             key={value}
             type="button"
             onClick={() => onFilterChange(value)}
-            className={`rounded-lg px-4 py-2 text-xs font-bold transition ${scrimFilter === value ? 'bg-purple-600 text-white' : 'border border-white/10 text-gray-300 hover:bg-white/5'}`}
+            className={`rounded-lg px-4 py-2 text-xs font-bold transition ${scrimFilter === value ? 'bg-purple-600 text-white' : 'border border-white/[0.16] text-gray-300 hover:bg-white/[0.07]'}`}
           >
             {label}
           </button>
@@ -1755,45 +1865,45 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
       </div>
 
       {showCreateForm && (
-        <form onSubmit={submitScrim} className="mb-6 rounded-2xl border border-purple-400/20 bg-[#242127] p-5 md:p-6">
+        <form onSubmit={submitScrim} className="glass anim-pop mb-6 rounded-2xl p-5 md:p-6">
           <div className="mb-5">
-            <h3 className="text-lg font-bold">Publish a New Scrim</h3>
+            <h3 className="text-3xl">Publish a New Scrim</h3>
             <p className="mt-1 text-xs text-gray-400">Create a free community scrim. No entry fees or prize pools.</p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-xs font-semibold text-gray-300">Scrim Title
-              <input name="title" value={form.title} onChange={updateForm} required maxLength={80} placeholder="e.g. SquadUp Weekend Scrim" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+              <input name="title" value={form.title} onChange={updateForm} required maxLength={80} placeholder="e.g. SquadUp Weekend Scrim" className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
             </label>
             <label className="text-xs font-semibold text-gray-300">Game
-              <select name="game" value={form.game} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
+              <select name="game" value={form.game} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
                 <option value="BGMI">BGMI</option><option value="FREE_FIRE">Free Fire</option><option value="COD_MOBILE">COD Mobile</option>
               </select>
             </label>
             <label className="text-xs font-semibold text-gray-300">Mode
-              <select name="mode" value={form.mode} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
+              <select name="mode" value={form.mode} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
                 <option value="SOLO">Solo — 100 slots</option><option value="DUO">Duo — 50 teams</option><option value="SQUAD">Squad — 16 teams</option>
               </select>
             </label>
             <label className="text-xs font-semibold text-gray-300">Map
-              <input name="map" value={form.map} onChange={updateForm} required placeholder="Erangel" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+              <input name="map" value={form.map} onChange={updateForm} required placeholder="Erangel" className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
             </label>
             <label className="text-xs font-semibold text-gray-300">Region
-              <input name="region" value={form.region} onChange={updateForm} placeholder="India / Asia" className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+              <input name="region" value={form.region} onChange={updateForm} placeholder="India / Asia" className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
             </label>
             <label className="text-xs font-semibold text-gray-300">Registration Opens
-              <input type="datetime-local" name="registrationOpensAt" value={form.registrationOpensAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+              <input type="datetime-local" name="registrationOpensAt" value={form.registrationOpensAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
             </label>
             <label className="text-xs font-semibold text-gray-300">Registration Closes
-              <input type="datetime-local" name="registrationClosesAt" value={form.registrationClosesAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+              <input type="datetime-local" name="registrationClosesAt" value={form.registrationClosesAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
             </label>
             <label className="text-xs font-semibold text-gray-300">Scrim Starts At
-              <input type="datetime-local" name="startsAt" value={form.startsAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+              <input type="datetime-local" name="startsAt" value={form.startsAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
             </label>
           </div>
 
           <label className="mt-4 block text-xs font-semibold text-gray-300">Description (optional)
-            <textarea name="description" value={form.description} onChange={updateForm} rows={3} maxLength={500} placeholder="Rules, match format, and other details..." className="mt-2 w-full rounded-xl border border-white/10 bg-[#17151A] px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
+            <textarea name="description" value={form.description} onChange={updateForm} rows={3} maxLength={500} placeholder="Rules, match format, and other details..." className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" />
           </label>
 
           <p className="mt-3 text-xs text-gray-500">Maximum capacity: <span className="font-bold text-purple-300">{slotLimits[form.mode]} {form.mode === 'SOLO' ? 'players' : 'team registrations'}</span>. Capacity is set automatically based on mode.</p>
@@ -1805,13 +1915,13 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
             <button type="submit" disabled={creatingScrim} className="rounded-xl bg-purple-600 px-5 py-3 text-sm font-bold text-white hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-60">
               {creatingScrim ? 'Publishing...' : 'Publish Scrim'}
             </button>
-            <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-xl border border-white/10 px-5 py-3 text-sm font-bold text-gray-300 hover:bg-white/5">Cancel</button>
+            <button type="button" onClick={() => setShowCreateForm(false)} className="rounded-xl border border-white/[0.16] px-5 py-3 text-sm font-bold text-gray-300 hover:bg-white/[0.07]">Cancel</button>
           </div>
         </form>
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-white/10 bg-[#242127] py-12 text-center">
+        <div className="rounded-2xl glass py-12 text-center">
           <RefreshCw className="mx-auto animate-spin text-purple-400" size={28} />
           <p className="mt-3 text-sm text-gray-400">Loading scrims...</p>
         </div>
@@ -1826,7 +1936,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
           </button>
         </div>
       ) : scrims.length === 0 ? (
-        <div className="rounded-2xl border border-white/10 bg-[#242127] py-12 text-center">
+        <div className="rounded-2xl glass py-12 text-center">
           <Trophy className="mx-auto text-gray-500" size={30} />
           <p className="mt-3 text-sm text-gray-400">{scrimFilter === 'MINE' ? 'You have not created any scrims yet.' : 'No scrims have been published yet.'}</p>
         </div>
@@ -1835,11 +1945,27 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
           {scrims.map((scrim) => (
             <div
               key={scrim._id}
-              className="rounded-2xl border border-white/10 bg-[#242127] p-5 transition hover:border-purple-400/50"
+              className="lift glass overflow-hidden rounded-2xl p-5 transition hover:border-purple-400/50"
             >
+              <div className="relative -mx-5 -mt-5 mb-4 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
+                <div
+                  className="absolute inset-0"
+                  style={{ background: `radial-gradient(circle at 85% 30%, ${GAME_COLORS[scrim.game] || '#FF4D94'}66, transparent 60%)` }}
+                />
+                <span className="pointer-events-none absolute -bottom-3 left-4 max-w-[90%] select-none whitespace-nowrap font-display text-6xl font-extrabold uppercase leading-none tracking-wide text-white/10">
+                  {scrim.map || scrim.game}
+                </span>
+                {scrim.status === 'REGISTRATION_OPEN' && (
+                  <span className="anim-live absolute left-4 top-4 h-3 w-3 rounded-full bg-cyan-300" title="Registration open" />
+                )}
+                <div className="absolute right-4 top-4 rounded-xl bg-white/10 p-3 text-white backdrop-blur">
+                  <Swords size={22} />
+                </div>
+              </div>
+
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="rounded-md bg-purple-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-purple-300">
+                  <span className="rounded-md bg-purple-500/15 px-2 py-1 text-xs font-bold tracking-wide text-purple-300">
                     {scrim.game} {scrim.mode}
                   </span>
                   {(() => {
@@ -1847,20 +1973,16 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
                     try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
                     const creatorId = typeof scrim.createdBy === 'string' ? scrim.createdBy : scrim.createdBy?._id;
                     const mine = Boolean(creatorId && (me._id || me.id) && creatorId.toString() === (me._id || me.id).toString());
-                    return mine ? <span className="ml-2 rounded-md bg-green-500/15 px-2 py-1 text-[10px] font-bold tracking-wide text-green-300">YOUR SCRIM</span> : null;
+                    return mine ? <span className="ml-2 rounded-md bg-green-500/15 px-2 py-1 text-xs font-bold tracking-wide text-green-300">YOUR SCRIM</span> : null;
                   })()}
-                  <h3 className="mt-3 text-lg font-bold">{scrim.title}{scrim.scrimNumber ? <span className="ml-2 text-xs font-semibold text-gray-500">#{scrim.scrimNumber}</span> : null}</h3>
+                  <h3 className="mt-3 text-2xl">{scrim.title}{scrim.scrimNumber ? <span className="ml-2 text-xs font-semibold text-gray-500">#{scrim.scrimNumber}</span> : null}</h3>
                   <p className="mt-1 text-xs text-gray-400">
                     {scrim.region || 'Region not specified'}{scrim.createdBy?.username ? ` · by ${scrim.createdBy.username}` : ''}
                   </p>
                 </div>
-
-                <div className="rounded-xl bg-purple-500/10 p-3 text-purple-300">
-                  <Swords size={22} />
-                </div>
               </div>
 
-              <div className="mt-5 grid grid-cols-2 gap-3 text-xs text-gray-400">
+              <div className="mt-5 grid grid-cols-2 gap-3 text-sm text-gray-300">
                 <p className="flex items-center gap-2">
                   <Users size={14} /> {scrim.confirmedSlots || 0}/{scrim.maxSlots} Slots
                 </p>
@@ -1875,7 +1997,14 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
                 </p>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
+              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-purple-400 to-cyan-300"
+                  style={{ width: `${Math.min(100, ((scrim.confirmedSlots || 0) / (scrim.maxSlots || 1)) * 100)}%` }}
+                />
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-white/[0.14] pt-4">
                 <span className={`text-xs font-semibold ${statusColor(scrim.status)}`}>
                   {statusLabel(scrim.status)}
                 </span>
@@ -1897,7 +2026,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
 // PLACEHOLDER
 function Placeholder({ title, description }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#242127] px-5 py-16 text-center">
+    <div className="rounded-2xl glass px-5 py-16 text-center">
       <Gamepad2 className="mx-auto text-purple-400" size={40} />
       <h2 className="mt-4 text-2xl font-bold">{title}</h2>
       <p className="mt-2 text-sm text-gray-400">{description}</p>
