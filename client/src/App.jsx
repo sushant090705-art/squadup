@@ -10,6 +10,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import ScrimLeaderboard from './pages/ScrimLeaderboard';
+import LandingPage from './pages/LandingPage';
 
 import ProtectedRoute from './components/ProtectedRoute';
 
@@ -17,7 +18,7 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/register" replace />} />
+        <Route path="/" element={<LandingPage />} />
 
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Login />} />
