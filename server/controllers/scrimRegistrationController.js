@@ -768,8 +768,14 @@ const reviewRegistration = async (req, res) => {
         );
 
         if (!claimed) {
-          throw new Error('SCRIM_FULL');
-        }
+  if (registration.status === 'WAITLISTED') {
+    throw new Error('SCRIM_FULL');
+  }
+  registration.status = 'WAITLISTED';
+  await registration.save({ session });
+  result = { registration, promotedRegistration: null };
+  return;
+}
 
         const slot = await findFreeSlot(
           session,
@@ -829,7 +835,9 @@ const reviewRegistration = async (req, res) => {
       success: true,
       message:
         action === 'ACCEPT'
-          ? 'Registration accepted.'
+          ? result.registration.status === 'WAITLISTED'
+  ? 'All slots are full. Team added to the waitlist.'
+  : 'Registration accepted.'
           : action === 'REJECT'
             ? 'Registration rejected.'
             : action === 'CHECK_IN'

@@ -195,7 +195,7 @@ exports.getAllPlayers = async (req, res, next) => {
     const totalPlayers = await PlayerProfile.countDocuments(filter);
 
     const players = await PlayerProfile.find(filter)
-      .select('-user -__v')
+      .select('-__v')
       .sort({ createdAt: -1 })
       .skip((currentPage - 1) * pageLimit)
       .limit(pageLimit)

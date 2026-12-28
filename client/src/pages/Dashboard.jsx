@@ -134,6 +134,7 @@ function Dashboard() {
   const [editScrimForm, setEditScrimForm] = useState({ title: '', description: '', map: '', region: '', startsAt: '', registrationOpensAt: '', registrationClosesAt: '' });
 
   const [players, setPlayers] = useState([]);
+  const [duoPlayers, setDuoPlayers] = useState([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [playersError, setPlayersError] = useState('');
 
@@ -510,7 +511,7 @@ function Dashboard() {
           const response = await fetch(`${API_BASE_URL}/player-profile?game=${encodeURIComponent(selectedScrim.game)}&page=1&limit=100`);
           const data = await response.json();
           if (!response.ok) throw new Error(data.message || 'Unable to load teammate profiles.');
-          if (active) setPlayers(data.players || []);
+          if (active) setDuoPlayers(data.players || []);
         } else {
           const response = await fetch(`${API_BASE_URL}/squads/my-squads`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1402,7 +1403,7 @@ function Dashboard() {
               <label className="mt-5 block text-xs font-semibold text-gray-300">Choose teammate
                 <select value={scrimPartnerId} onChange={(event) => setScrimPartnerId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white">
                   <option value="">Select a player</option>
-                  {players.map((player) => {
+                  {duoPlayers.map((player) => {
                     const userId = typeof player.user === 'string' ? player.user : player.user?._id;
                     let me = {};
                     try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
