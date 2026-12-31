@@ -98,6 +98,31 @@ const scrimRegistrationSchema = new mongoose.Schema(
       type: Number,
       min: 0,
       default: 0
+    },
+
+    // Per-match results; placement/kills/points above hold the totals
+    // (placement = finish in the latest match) for the leaderboard.
+    matchResults: {
+      type: [{
+        _id: false,
+        match: { type: Number, min: 1, max: 6, required: true },
+        placement: { type: Number, min: 1, required: true },
+        kills: { type: Number, min: 0, required: true },
+        points: { type: Number, min: 0, required: true }
+      }],
+      default: []
+    },
+
+    wins: {
+      type: Number,
+      min: 0,
+      default: 0
+    },
+
+    matchesPlayed: {
+      type: Number,
+      min: 0,
+      default: 0
     }
   },
   {

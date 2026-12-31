@@ -1,9 +1,11 @@
 const mongoose = require('mongoose');
 
 const ChatMessage = require('../models/ChatMessage');
+const ChatReadState = require('../models/ChatReadState');
 const {
   normalizeRoom,
   canAccessRoom,
+  userRooms,
   serializeMessage
 } = require('../utils/chatAccess');
 
@@ -52,6 +54,11 @@ async function getMessages(req, res, next) {
       }
     }
 
+    // Hide messages from players this user blocked.
+    if (req.user.blockedUsers?.length) {
+      filter.sender = { $nin: req.user.blockedUsers };
+    }
+
     const messages = await ChatMessage.find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit + 1)
@@ -66,4 +73,56 @@ async function getMessages(req, res, next) {
   }
 }
 
-module.exports = { getMessages };
+// GET /api/chat/unread -> unread message counts for every room the user is in.
+async function getUnreadCounts(req, res, next) {
+  try {
+    const rooms = await userRooms(req.user._id);
+    if (!rooms.length) return res.status(200).json({ success: true, rooms: [], total: 0 });
+
+    const states = await ChatReadState.find({ user: req.user._id }).lean();
+    const lastRead = new Map(states.map((state) => [`${state.roomType}:${state.roomId}`, state.lastReadAt]));
+
+    const counts = await Promise.all(rooms.map(async (room) => {
+      const since = lastRead.get(`${room.roomType}:${room.roomId}`) || new Date(0);
+      const unread = await ChatMessage.countDocuments({
+        roomType: room.roomType,
+        roomId: room.roomId,
+        createdAt: { $gt: since },
+        sender: { $ne: req.user._id }
+      });
+      return { ...room, unread };
+    }));
+
+    return res.status(200).json({
+      success: true,
+      rooms: counts,
+      total: counts.reduce((sum, room) => sum + room.unread, 0)
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// POST /api/chat/:roomType/:roomId/read
+async function markRoomRead(req, res, next) {
+  try {
+    const room = normalizeRoom(req.params.roomType, req.params.roomId);
+    if (!room) return res.status(400).json({ success: false, message: 'Invalid chat room.' });
+
+    if (!(await canAccessRoom(req.user._id, room))) {
+      return res.status(403).json({ success: false, message: 'You do not have access to this chat.' });
+    }
+
+    await ChatReadState.findOneAndUpdate(
+      { user: req.user._id, roomType: room.roomType, roomId: room.roomId },
+      { $set: { lastReadAt: new Date() } },
+      { upsert: true }
+    );
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { getMessages, getUnreadCounts, markRoomRead };

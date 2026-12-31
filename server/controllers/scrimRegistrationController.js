@@ -5,6 +5,7 @@ const Scrim = require('../models/Scrim');
 const ScrimRegistration = require('../models/ScrimRegistration');
 const PlayerProfile = require('../models/PlayerProfile');
 const Squad = require('../models/Squad');
+const events = require('../utils/notificationEvents');
 
 const {
   TERMINAL_STATUSES,
@@ -396,6 +397,8 @@ const registerForScrim = async (req, res) => {
 
       result = registration[0];
     });
+
+    events.fireAndForget(events.scrimRequestReceived(result, req.user.username));
 
     return res.status(201).json({
       success: true,
@@ -824,6 +827,15 @@ const reviewRegistration = async (req, res) => {
         promotedRegistration: null
       };
     });
+
+    if (action === 'ACCEPT' || action === 'REJECT') {
+      events.fireAndForget(events.registrationReviewed(
+        id,
+        result.registration,
+        action,
+        result.promotedRegistration
+      ));
+    }
 
     return res.status(200).json({
       success: true,

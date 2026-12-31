@@ -72,7 +72,8 @@ const createScrim = async (req, res) => {
       region,
       startsAt,
       registrationOpensAt,
-      registrationClosesAt
+      registrationClosesAt,
+      matchCount
     } = req.body;
 
     if (
@@ -100,6 +101,14 @@ const createScrim = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Invalid scrim mode selected.'
+      });
+    }
+
+    const matches = matchCount === undefined || matchCount === '' ? 1 : Number(matchCount);
+    if (!Number.isInteger(matches) || matches < 1 || matches > 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Number of matches must be between 1 and 6.'
       });
     }
 
@@ -177,6 +186,7 @@ const createScrim = async (req, res) => {
       startsAt: startDate,
       registrationOpensAt: openingDate,
       registrationClosesAt: closingDate,
+      matchCount: matches,
       status: 'SCHEDULED'
     });
 
@@ -455,6 +465,22 @@ const updateScrim = async (req, res) => {
       if (Object.prototype.hasOwnProperty.call(req.body, field)) {
         scrim[field] = new Date(req.body[field]);
       }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(req.body, 'matchCount')) {
+      const matches = Number(req.body.matchCount);
+      if (!Number.isInteger(matches) || matches < 1 || matches > 6) {
+        return res.status(400).json({
+          success: false,
+          message: 'Number of matches must be between 1 and 6.'
+        });
+      }
+      scrim.matchCount = matches;
+    }
+
+    // A new start time needs a new 15-minute reminder.
+    if (scrim.isModified('startsAt')) {
+      scrim.reminderSentAt = null;
     }
 
     if (!scrim.title) {

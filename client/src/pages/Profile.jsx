@@ -20,6 +20,8 @@ import { Link } from 'react-router-dom';
 import Operator from '../components/art/Operator';
 import Avatar from '../components/media/Avatar';
 import ImageUploadControl from '../components/media/ImageUploadControl';
+import PlayerStats from '../components/stats/PlayerStats';
+import BlockedPlayers from '../components/safety/BlockedPlayers';
 import { getCurrentUser } from '../services/authService';
 import {
   uploadAvatar,
@@ -340,6 +342,8 @@ function Profile() {
             </div>
           </div>
         </header>
+
+        <PlayerStats playerId={getStoredUser()._id || getStoredUser().id} />
 
         {error && (
           <div className="anim-pop mb-5 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
@@ -669,6 +673,8 @@ function Profile() {
           </aside>
 
         </div>
+
+        <BlockedPlayers />
       </div>
     </div>
   );

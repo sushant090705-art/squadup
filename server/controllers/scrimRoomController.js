@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 
 const Scrim = require('../models/Scrim');
 const ScrimRegistration = require('../models/ScrimRegistration');
+const events = require('../utils/notificationEvents');
 
 const {
   encryptRoomValue,
@@ -86,6 +87,8 @@ const setRoomCredentials = async (req, res) => {
     scrim.roomCredentialsUpdatedAt = new Date();
 
     await scrim.save();
+
+    events.fireAndForget(events.roomCredentialsShared(scrim));
 
     const releaseAt = getCredentialsReleaseAt(scrim.startsAt);
 

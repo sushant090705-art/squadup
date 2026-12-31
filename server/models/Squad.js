@@ -99,6 +99,13 @@ const squadSchema = new mongoose.Schema(
       default: 'OPEN'
     },
 
+    // Secret code for the shareable invite link (owner can regenerate).
+    inviteCode: {
+      type: String,
+      default: undefined,
+      select: false
+    },
+
     // Squad logo stored on Cloudinary
     logo: {
       url: { type: String, default: null },
@@ -107,6 +114,8 @@ const squadSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+squadSchema.index({ inviteCode: 1 }, { unique: true, sparse: true });
 
 // Automatically update squad status based on member count.
 squadSchema.pre('validate', function () {

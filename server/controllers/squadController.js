@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Squad = require('../models/Squad');
 const PlayerProfile = require('../models/PlayerProfile');
 const SquadJoinRequest = require('../models/SquadJoinRequest');
+const events = require('../utils/notificationEvents');
 const { deleteImage } = require('../config/cloudinary');
 
 // ============================================
@@ -375,6 +376,8 @@ exports.requestToJoinSquad = async (req, res) => {
       message: message.trim()
     });
 
+    events.fireAndForget(events.squadRequestReceived(squad, req.user.username));
+
     return res.status(201).json({
       success: true,
       message: 'Join request sent successfully.',
@@ -556,7 +559,9 @@ exports.reviewJoinRequest = async (req, res) => {
 
         result = {
           message: 'Join request rejected.',
-          request
+          request,
+          notifySquad: squad,
+          notifyAccepted: false
         };
 
         return;
@@ -608,13 +613,18 @@ exports.reviewJoinRequest = async (req, res) => {
       result = {
         message: 'Join request accepted. Player added to squad.',
         squad,
-        request
+        request,
+        notifySquad: squad,
+        notifyAccepted: true
       };
     });
 
+    const { notifySquad, notifyAccepted, ...response } = result;
+    events.fireAndForget(events.squadRequestReviewed(notifySquad, result.request.player, notifyAccepted));
+
     return res.status(200).json({
       success: true,
-      ...result
+      ...response
     });
 
   } catch (error) {
@@ -750,6 +760,8 @@ exports.removeSquadMember = async (req, res) => {
     }
 
     await squad.save();
+
+    events.fireAndForget(events.squadMemberRemoved(squad, memberId));
 
     const updatedSquad = await Squad.findById(id)
       .populate('owner', 'username avatar')
@@ -1072,4 +1084,107 @@ exports.deleteSquad = async (req, res) => {
       error: error.message
     });
   }
+};
+
+
+// ============================================
+// INVITE LINKS
+// ============================================
+
+const crypto = require('crypto');
+
+function newInviteCode() {
+  return crypto.randomBytes(6).toString('base64url');
+}
+
+// @route POST /api/squads/:id/invite   body: { regenerate?: boolean }
+// @access Private - squad owner
+exports.getInviteLink = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid squad ID.' });
+    }
+
+    const squad = await Squad.findById(id).select('+inviteCode owner');
+    if (!squad) return res.status(404).json({ success: false, message: 'Squad not found.' });
+
+    if (squad.owner.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Only the squad owner can share invite links.' });
+    }
+
+    if (!squad.inviteCode || req.body?.regenerate === true) {
+      squad.inviteCode = newInviteCode();
+      await squad.save({ validateBeforeSave: false });
+    }
+
+    return res.status(200).json({ success: true, code: squad.inviteCode });
+  } catch (error) {
+    console.error('Get Invite Link Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error while creating invite link.' });
+  }
+};
+
+function validInviteCode(code) {
+  return typeof code === 'string' && /^[A-Za-z0-9_-]{6,20}$/.test(code);
+}
+
+// @route GET /api/squads/invite/:code
+// @access Public - preview shown on the invite page
+exports.getSquadByInvite = async (req, res) => {
+  try {
+    if (!validInviteCode(req.params.code)) {
+      return res.status(404).json({ success: false, message: 'This invite link is invalid or has expired.' });
+    }
+
+    const squad = await Squad.findOne({ inviteCode: req.params.code })
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .lean();
+
+    if (!squad) {
+      return res.status(404).json({ success: false, message: 'This invite link is invalid or has expired.' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      squad: {
+        _id: squad._id,
+        squadName: squad.squadName,
+        game: squad.game,
+        region: squad.region,
+        description: squad.description,
+        languages: squad.languages,
+        requiredRoles: squad.requiredRoles,
+        status: squad.status,
+        logoUrl: squad.logo?.url || null,
+        owner: { _id: squad.owner?._id, username: squad.owner?.username },
+        members: (squad.members || []).map((member) => ({
+          _id: member._id,
+          username: member.username,
+          avatarUrl: member.avatar?.url || null
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Get Squad By Invite Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error while opening invite.' });
+  }
+};
+
+// @route POST /api/squads/invite/:code/join   body: { message? }
+// @access Private - sends a normal join request to the squad owner
+exports.joinByInvite = async (req, res) => {
+  if (!validInviteCode(req.params.code)) {
+    return res.status(404).json({ success: false, message: 'This invite link is invalid or has expired.' });
+  }
+
+  const squad = await Squad.findOne({ inviteCode: req.params.code }).select('_id').lean();
+  if (!squad) {
+    return res.status(404).json({ success: false, message: 'This invite link is invalid or has expired.' });
+  }
+
+  req.params.id = String(squad._id);
+  req.body = { message: String(req.body?.message || 'Joined via invite link').slice(0, 300) };
+  return exports.requestToJoinSquad(req, res);
 };

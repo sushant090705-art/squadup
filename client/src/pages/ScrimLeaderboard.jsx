@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { getScrimById, getScrimLeaderboard } from '../services/scrimServices';
 import Avatar from '../components/media/Avatar';
+import ShareButtons from '../components/ShareButtons';
 
 function formatDate(value) {
   if (!value) return 'Date not set';
@@ -39,6 +40,7 @@ function ScrimLeaderboard() {
   const [scrim, setScrim] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [published, setPublished] = useState(false);
+  const [meta, setMeta] = useState({ final: false, matchCount: 1, matchesSubmitted: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -66,6 +68,11 @@ function ScrimLeaderboard() {
       setScrim(scrimData);
       setLeaderboard(Array.isArray(leaderboardResponse?.leaderboard) ? leaderboardResponse.leaderboard : []);
       setPublished(Boolean(leaderboardResponse?.published));
+      setMeta({
+        final: leaderboardResponse?.final ?? Boolean(leaderboardResponse?.published),
+        matchCount: leaderboardResponse?.matchCount || scrimData.matchCount || 1,
+        matchesSubmitted: leaderboardResponse?.matchesSubmitted || [],
+      });
     } catch (loadError) {
       setError(loadError.message || 'Unable to load leaderboard.');
     } finally {
@@ -77,6 +84,9 @@ function ScrimLeaderboard() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const multi = meta.matchCount > 1;
+  const matchNumbers = Array.from({ length: meta.matchCount }, (_, i) => i + 1);
 
   const totalKills = useMemo(
     () => leaderboard.reduce((total, row) => total + (Number(row.kills) || 0), 0),
@@ -123,8 +133,8 @@ function ScrimLeaderboard() {
               <div className="relative">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-purple-200">
                   <Trophy size={15} /> Match leaderboard
-                  <span className={`rounded-full px-2.5 py-1 tracking-normal ${published ? 'bg-emerald-400/15 text-emerald-200' : 'bg-amber-300/15 text-amber-200'}`}>
-                    {published ? 'Published' : 'Not published'}
+                  <span className={`rounded-full px-2.5 py-1 tracking-normal ${published && meta.final ? 'bg-emerald-400/15 text-emerald-200' : published ? 'bg-cyan-400/15 text-cyan-200' : 'bg-amber-300/15 text-amber-200'}`}>
+                    {published && meta.final ? 'Final' : published ? `Live · ${meta.matchesSubmitted.length}/${meta.matchCount} matches` : 'Not published'}
                   </span>
                 </div>
                 <h1 className="mt-4 max-w-3xl break-words text-3xl font-black sm:text-4xl md:text-5xl">
@@ -134,7 +144,13 @@ function ScrimLeaderboard() {
                   <span className="inline-flex items-center gap-2"><Gamepad2 size={16} /> {scrim.game || 'Game'} · {scrim.mode || 'Mode'}</span>
                   {scrim.map && <span className="inline-flex items-center gap-2"><MapPin size={16} /> {scrim.map}</span>}
                   <span className="inline-flex items-center gap-2"><CalendarDays size={16} /> {formatDate(scrim.startsAt)}</span>
+                  {multi && <span className="inline-flex items-center gap-2"><Swords size={16} /> {meta.matchCount} matches</span>}
                 </div>
+                {published && (
+                  <div className="mt-6">
+                    <ShareButtons scrimId={scrim._id} title={scrim.title} />
+                  </div>
+                )}
               </div>
             </section>
 
@@ -143,7 +159,7 @@ function ScrimLeaderboard() {
                 <Trophy className="mx-auto text-purple-300" size={36} />
                 <h2 className="mt-4 text-xl font-bold">Leaderboard not available yet</h2>
                 <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-gray-400">
-                  The host has not published the final match results. Check again after the results are submitted.
+                  The host has not published any match results yet. Check again after the results are submitted.
                 </p>
               </section>
             ) : (
@@ -174,9 +190,9 @@ function ScrimLeaderboard() {
                           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-300 text-[#26133d]"><Crown size={28} /></div>
                         )}
                         <div className="min-w-0">
-                          <p className="text-xs font-bold uppercase tracking-widest text-amber-200">Match winner</p>
+                          <p className="text-xs font-bold uppercase tracking-widest text-amber-200">{!meta.final ? 'Currently leading' : multi ? 'Overall winner' : 'Match winner'}</p>
                           <h2 className="mt-1 break-words text-2xl font-black text-white">{winner.teamName}</h2>
-                          <p className="mt-1 text-sm text-gray-300">Placement #{winner.placement} · {winner.kills} kills</p>
+                          <p className="mt-1 text-sm text-gray-300">{multi ? `${winner.wins || 0} win(s) · ${winner.kills} kills` : `Placement #${winner.placement} · ${winner.kills} kills`}</p>
                         </div>
                       </div>
                       <div className="text-left sm:text-right">
@@ -190,8 +206,8 @@ function ScrimLeaderboard() {
                 <section className="mt-6 overflow-hidden rounded-2xl border border-white/10 bg-[#1a0d2d]">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-6">
                     <div>
-                      <h2 className="text-xl font-black">Final standings</h2>
-                      <p className="mt-1 text-xs text-gray-400">Official results published by the scrim host</p>
+                      <h2 className="text-xl font-black">{meta.final ? (multi ? 'Overall standings' : 'Final standings') : 'Live standings'}</h2>
+                      <p className="mt-1 text-xs text-gray-400">{multi ? 'Points from every match added together' : 'Official results published by the scrim host'}</p>
                     </div>
                     <span className="rounded-lg bg-purple-500/15 px-3 py-1.5 text-xs font-bold text-purple-200">BMPS scoring · 1 point per kill</span>
                   </div>
@@ -201,7 +217,14 @@ function ScrimLeaderboard() {
                         <tr>
                           <th className="px-4 py-4 sm:px-6">Rank</th>
                           <th className="px-4 py-4">Team / Slot</th>
-                          <th className="px-4 py-4 text-center">Place</th>
+                          {multi ? (
+                            <>
+                              {matchNumbers.map((n) => <th key={n} className="px-3 py-4 text-center">M{n}</th>)}
+                              <th className="px-3 py-4 text-center">Wins</th>
+                            </>
+                          ) : (
+                            <th className="px-4 py-4 text-center">Place</th>
+                          )}
                           <th className="px-4 py-4 text-center">Kills</th>
                           <th className="px-4 py-4 text-right sm:px-6">Points</th>
                         </tr>
@@ -232,7 +255,26 @@ function ScrimLeaderboard() {
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-4 py-3.5 text-center font-semibold text-gray-200">{row.placement}</td>
+                              {multi ? (
+                                <>
+                                  {matchNumbers.map((n) => {
+                                    const match = row.matches?.find((item) => item.match === n);
+                                    return (
+                                      <td key={n} className="px-3 py-3.5 text-center">
+                                        {match ? (
+                                          <>
+                                            <span className="block font-bold text-gray-100">{match.points}</span>
+                                            <span className="block text-[10px] text-gray-500">#{match.placement} · {match.kills}k</span>
+                                          </>
+                                        ) : <span className="text-gray-600">—</span>}
+                                      </td>
+                                    );
+                                  })}
+                                  <td className="px-3 py-3.5 text-center font-semibold text-gray-200">{row.wins || 0}</td>
+                                </>
+                              ) : (
+                                <td className="px-4 py-3.5 text-center font-semibold text-gray-200">{row.placement}</td>
+                              )}
                               <td className="px-4 py-3.5 text-center font-semibold text-gray-200">{row.kills}</td>
                               <td className="px-4 py-3.5 text-right sm:px-6"><span className="text-xl font-black text-purple-200">{row.points}</span></td>
                             </tr>

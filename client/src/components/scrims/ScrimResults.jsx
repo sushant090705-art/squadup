@@ -126,9 +126,14 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
   const [autoPublish, setAutoPublish] = useState(true);
   const [readResult, setReadResult] = useState(null);
   const [ocrText, setOcrText] = useState([]);
+  const [submittedMatches, setSubmittedMatches] = useState([]);
+  const [matchNumber, setMatchNumber] = useState(1);
   const fileInputRef = useRef(null);
+  const busy = saving || reading;
 
   const started = ['IN_PROGRESS', 'COMPLETED'].includes(scrim.status);
+  const matchCount = scrim.matchCount || 1;
+  const multiMatch = matchCount > 1;
   const confirmed = useMemo(() => registrations.filter((reg) => reg.status === 'CONFIRMED'), [registrations]);
 
   const previews = useMemo(
@@ -142,7 +147,12 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
     let active = true;
     getScrimLeaderboard(scrim._id)
       .then((data) => {
-        if (active) setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+        if (!active) return;
+        setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+        const submitted = data.matchesSubmitted || [];
+        setSubmittedMatches(submitted);
+        const next = Array.from({ length: data.matchCount || 1 }, (_, i) => i + 1).find((n) => !submitted.includes(n));
+        setMatchNumber(next || data.matchCount || 1);
       })
       .catch(() => {
         if (active) setLeaderboard([]);
@@ -166,16 +176,32 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
     setRowInfo({});
   }
 
-  function startEditing() {
+  // Saved values of one match, used to prefill the table when editing it.
+  function rowsForMatch(match) {
     const initial = {};
     confirmed.forEach((reg) => {
       const saved = leaderboard.find((row) => String(row.registrationId) === String(reg._id));
+      const savedMatch = saved?.matches?.find((item) => item.match === match);
       initial[reg._id] = {
-        placement: saved?.placement ?? reg.placement ?? '',
-        kills: saved?.kills ?? reg.kills ?? ''
+        placement: savedMatch?.placement ?? '',
+        kills: savedMatch?.kills ?? ''
       };
     });
-    setRows(initial);
+    return initial;
+  }
+
+  function chooseMatch(match) {
+    setMatchNumber(match);
+    if (editing) {
+      setRows(rowsForMatch(match));
+      setError('');
+      setMessage('');
+      resetReading();
+    }
+  }
+
+  function startEditing() {
+    setRows(rowsForMatch(matchNumber));
     setError('');
     setMessage('');
     resetReading();
@@ -268,14 +294,22 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
     setProgress(`${files.length} screenshot(s) upload ho rahe hain aur padhe ja rahe hain... (aam taur pe 30 sec – 2 min, page band mat karna)`);
 
     try {
-      const data = await extractScrimResults(scrim._id, files, { autoPublish }, token);
+      const data = await extractScrimResults(scrim._id, files, { autoPublish, matchNumber }, token);
       setReadResult(data);
       applyRows(data.results || []);
 
       if (data.published) {
         setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+        setSubmittedMatches((current) => [...new Set([...current, matchNumber])]);
         setMessage(data.message);
-        navigate(`/scrims/${scrim._id}/leaderboard`);
+        if (data.final || !multiMatch) {
+          navigate(`/scrims/${scrim._id}/leaderboard`);
+        } else {
+          setEditing(false);
+          resetReading();
+          setMessage(`Match ${matchNumber} published. Live standings updated.`);
+          if (matchNumber < matchCount) setMatchNumber(matchNumber + 1);
+        }
         return;
       }
 
@@ -327,10 +361,17 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
       setSaving(true);
       setError('');
       setMessage('');
-      const data = await saveScrimResults(scrim._id, results, token);
+      const data = await saveScrimResults(scrim._id, results, token, matchNumber);
       setLeaderboard(Array.isArray(data.leaderboard) ? data.leaderboard : []);
+      setSubmittedMatches(data.matchesSubmitted || []);
       setMessage(data.message || 'Results saved successfully.');
-      navigate(`/scrims/${scrim._id}/leaderboard`);
+      if (data.final || !multiMatch) {
+        navigate(`/scrims/${scrim._id}/leaderboard`);
+      } else {
+        setEditing(false);
+        resetReading();
+        if (matchNumber < matchCount) setMatchNumber(matchNumber + 1);
+      }
     } catch (err) {
       setError(err.message || 'Unable to save results.');
     } finally {
@@ -339,8 +380,6 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
   }
 
   if (!started) return null;
-
-  const busy = saving || reading;
 
   return (
     <div className="glass anim-pop mt-5 rounded-xl p-4 md:p-5">
@@ -352,10 +391,32 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
         <div className="flex flex-wrap items-center gap-2">
           <Link to={`/scrims/${scrim._id}/leaderboard`} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-bold text-gray-200 hover:bg-white/10">View Leaderboard</Link>
           {isHost && !editing && confirmed.length > 0 && (
-            <button type="button" onClick={startEditing} className="rounded-lg border border-purple-300/50 px-4 py-2 text-sm font-bold text-purple-100 hover:bg-purple-500/20">{scrim.status === 'COMPLETED' ? 'Edit Results' : 'Enter Results'}</button>
+            <button type="button" onClick={startEditing} className="rounded-lg border border-purple-300/50 px-4 py-2 text-sm font-bold text-purple-100 hover:bg-purple-500/20">{multiMatch ? (submittedMatches.includes(matchNumber) ? `Edit Match ${matchNumber}` : `Enter Match ${matchNumber}`) : scrim.status === 'COMPLETED' ? 'Edit Results' : 'Enter Results'}</button>
           )}
         </div>
       </div>
+
+      {multiMatch && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Match</span>
+          {Array.from({ length: matchCount }, (_, i) => i + 1).map((n) => {
+            const done = submittedMatches.includes(n);
+            const active = n === matchNumber;
+            return (
+              <button
+                key={n}
+                type="button"
+                disabled={busy || !isHost}
+                onClick={() => chooseMatch(n)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-sm font-bold disabled:cursor-default ${active ? 'border-purple-400 bg-purple-600 text-white' : done ? 'border-green-400/40 text-green-300' : 'border-white/15 text-gray-300 hover:bg-white/10'}`}
+              >
+                {done && <CheckCircle2 size={13} />} {n}
+              </button>
+            );
+          })}
+          <span className="text-xs text-gray-400">{submittedMatches.length}/{matchCount} done · points add up across matches</span>
+        </div>
+      )}
 
       {editing ? (
         <div className="mt-4">
@@ -363,7 +424,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h4 className="flex items-center gap-2 font-bold text-white"><Sparkles size={16} className="text-purple-300" /> Screenshots se automatic results</h4>
-                <p className="mt-1 text-xs text-gray-300">Match ke final standings ke saare screenshots (6-7 ya jitne bhi, max {MAX_SCREENSHOTS}) ek saath select karo.</p>
+                <p className="mt-1 text-xs text-gray-300">{multiMatch ? `Match ${matchNumber} ke` : 'Match ke'} final standings ke saare screenshots (6-7 ya jitne bhi, max {MAX_SCREENSHOTS}) ek saath select karo.</p>
               </div>
               <button type="button" disabled={busy} onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-50">
                 <Upload size={16} /> Add screenshots
@@ -475,7 +536,7 @@ function ScrimResults({ scrim, isHost, registrations = [] }) {
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={handleSave} className="rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-50">{saving ? 'Saving...' : 'Verify & Publish Results'}</button>
+            <button type="button" disabled={busy} onClick={handleSave} className="rounded-lg bg-purple-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-50">{saving ? 'Saving...' : multiMatch ? `Publish Match ${matchNumber}` : 'Verify & Publish Results'}</button>
             <button type="button" disabled={busy} onClick={() => { setEditing(false); setError(''); setMessage(''); resetReading(); }} className="rounded-lg border border-white/25 px-5 py-2.5 text-sm font-bold text-gray-200 hover:bg-white/10 disabled:opacity-50">Cancel</button>
           </div>
         </div>

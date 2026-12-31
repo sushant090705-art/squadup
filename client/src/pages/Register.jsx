@@ -17,6 +17,13 @@ import {
 } from 'lucide-react';
 
 import { registerUser } from '../services/authService';
+
+// Only same-site paths, so a crafted link cannot send users elsewhere.
+function safeNext(search) {
+  const next = new URLSearchParams(search).get('next') || '';
+  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '';
+}
+
 import Operator from '../components/art/Operator';
 
 function Register() {
@@ -75,7 +82,8 @@ function Register() {
         password: formData.password,
       });
 
-      navigate('/login', {
+      const next = safeNext(window.location.search);
+      navigate(next ? `/login?next=${encodeURIComponent(next)}` : '/login', {
         replace: true,
         state: {
           registrationSuccess: true,

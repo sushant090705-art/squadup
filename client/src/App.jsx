@@ -12,6 +12,8 @@ import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import ScrimLeaderboard from './pages/ScrimLeaderboard';
 import LandingPage from './pages/LandingPage';
+import SquadInvitePage from './pages/SquadInvitePage';
+import AdminPanel from './pages/AdminPanel';
 
 import ProtectedRoute from './components/ProtectedRoute';
 import ThemeToggle from './components/ThemeToggle';
@@ -39,9 +41,13 @@ function App() {
           element={<ScrimLeaderboard />}
         />
 
+        {/* Public: preview of a squad invite link */}
+        <Route path="/invite/:code" element={<SquadInvitePage />} />
+
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/admin" element={<AdminPanel />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/register" replace />} />

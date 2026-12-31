@@ -41,6 +41,16 @@ module.exports = async function protect(req, res, next) {
       });
     }
 
+    if (user.isBanned) {
+      return res.status(403).json({
+        success: false,
+        code: 'BANNED',
+        message: user.banReason
+          ? `Your account has been banned: ${user.banReason}`
+          : 'Your account has been banned.'
+      });
+    }
+
     req.user = user;
     return next();
   } catch (error) {

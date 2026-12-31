@@ -29,7 +29,18 @@ const userSchema = new mongoose.Schema({
   avatar: {
     url: { type: String, default: null },
     publicId: { type: String, default: null }
-  }
+  },
+
+  // Players whose chat messages this user does not want to see.
+  blockedUsers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }],
+
+  // Set by an admin; banned users cannot log in or use the API.
+  isBanned: { type: Boolean, default: false },
+  banReason: { type: String, default: '', maxlength: 300 },
+  bannedAt: { type: Date, default: null }
 }, { timestamps: true });
 
 userSchema.pre('save', async function () {

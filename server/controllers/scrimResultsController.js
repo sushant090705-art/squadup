@@ -6,6 +6,7 @@ const ScrimRegistration = require('../models/ScrimRegistration');
 const {
   computeScrimStatus
 } = require('../utils/scrimStatus');
+const events = require('../utils/notificationEvents');
 
 // BMPS-style placement points
 const PLACEMENT_POINTS = {
@@ -35,11 +36,30 @@ function getTeamName(row) {
     .join(' + ');
 }
 
+// Per-match rows; registrations saved before multi-match support only
+// have totals, which count as match 1.
+function matchRows(row) {
+  if (row.matchResults?.length) {
+    return [...row.matchResults].sort((a, b) => a.match - b.match);
+  }
+  if (row.placement != null) {
+    return [{ match: 1, placement: row.placement, kills: row.kills, points: row.points }];
+  }
+  return [];
+}
+
 function sortAndFormatLeaderboard(rows) {
+  rows.forEach((row) => {
+    const matches = matchRows(row);
+    row.matchesList = matches;
+    row.winsCount = matches.filter((match) => match.placement === 1).length;
+  });
+
   rows.sort((a, b) =>
     b.points - a.points ||
-    a.placement - b.placement ||
+    b.winsCount - a.winsCount ||
     b.kills - a.kills ||
+    a.placement - b.placement ||
     (a.slotNumber || Number.MAX_SAFE_INTEGER) -
       (b.slotNumber || Number.MAX_SAFE_INTEGER)
   );
@@ -53,6 +73,14 @@ function sortAndFormatLeaderboard(rows) {
     placement: row.placement,
     kills: row.kills,
     points: row.points,
+    wins: row.winsCount,
+    matchesPlayed: row.matchesList.length,
+    matches: row.matchesList.map((match) => ({
+      match: match.match,
+      placement: match.placement,
+      kills: match.kills,
+      points: match.points
+    })),
     players: (row.players || []).map((player) => ({
       _id: player._id,
       username: player.username,
@@ -90,7 +118,8 @@ const RESULT_ERRORS = {
   INVALID_PLACEMENT: [400, 'Placement must be a unique whole number within the number of confirmed teams.'],
   INVALID_KILLS: [400, 'Kills must be a whole number between 0 and 99.'],
   DUPLICATE_REGISTRATION: [400, 'A team cannot appear twice in results.'],
-  DUPLICATE_PLACEMENT: [400, 'Each team must have a unique placement.']
+  DUPLICATE_PLACEMENT: [400, 'Each team must have a unique placement.'],
+  INVALID_MATCH: [400, 'Choose a valid match number for this scrim.']
 };
 
 // Throws an Error whose message is a RESULT_ERRORS key when the
@@ -118,25 +147,34 @@ function assertCanSubmitResults(scrim, userId) {
   }
 }
 
-// Validate and save final results for every confirmed team, mark the
-// scrim COMPLETED and return the new leaderboard. Used by the manual
+// Validate and save one match's results for every confirmed team, add
+// them to each team's totals and return the new leaderboard. The scrim
+// becomes COMPLETED once every match has results. Used by the manual
 // results form and by screenshot auto-publish.
-async function applyResults(scrimId, userId, results) {
+async function applyResults(scrimId, userId, results, matchNumber = 1) {
   const session = await mongoose.startSession();
 
   try {
     let leaderboard = [];
+    let summary = null;
 
     await session.withTransaction(async () => {
       const scrim = await Scrim.findById(scrimId).session(session);
 
       assertCanSubmitResults(scrim, userId);
 
+      const matchCount = scrim.matchCount || 1;
+      const match = Number(matchNumber);
+
+      if (!Number.isInteger(match) || match < 1 || match > matchCount) {
+        throw new Error('INVALID_MATCH');
+      }
+
       const confirmedRegistrations = await ScrimRegistration.find({
         scrim: scrim._id,
         status: 'CONFIRMED'
       })
-        .select('_id')
+        .select('_id placement kills points matchResults')
         .session(session)
         .lean();
 
@@ -207,27 +245,52 @@ async function applyResults(scrimId, userId, results) {
         throw new Error('INCOMPLETE_RESULTS');
       }
 
-      const operations = cleanedResults.map((item) => ({
-        updateOne: {
-          filter: {
-            _id: item.registrationId,
-            scrim: scrim._id,
-            status: 'CONFIRMED'
-          },
-          update: {
-            $set: {
-              placement: item.placement,
-              kills: item.kills,
-              points: item.points
+      const byId = new Map(
+        confirmedRegistrations.map((item) => [item._id.toString(), item])
+      );
+
+      const operations = cleanedResults.map((item) => {
+        const previous = matchRows(byId.get(item.registrationId))
+          .filter((row) => row.match !== match);
+        const matches = [
+          ...previous,
+          { match, placement: item.placement, kills: item.kills, points: item.points }
+        ].sort((a, b) => a.match - b.match);
+        const latest = matches[matches.length - 1];
+
+        return {
+          updateOne: {
+            filter: {
+              _id: item.registrationId,
+              scrim: scrim._id,
+              status: 'CONFIRMED'
+            },
+            update: {
+              $set: {
+                matchResults: matches,
+                placement: latest.placement,
+                kills: matches.reduce((sum, row) => sum + row.kills, 0),
+                points: matches.reduce((sum, row) => sum + row.points, 0),
+                wins: matches.filter((row) => row.placement === 1).length,
+                matchesPlayed: matches.length
+              }
             }
           }
-        }
-      }));
+        };
+      });
 
       await ScrimRegistration.bulkWrite(operations, { session });
 
-      scrim.status = 'COMPLETED';
+      const submitted = new Set([...(scrim.matchesSubmitted || []), match]);
+      // Older single-match scrims that were already completed count as done.
+      if (scrim.status === 'COMPLETED' && matchCount === 1) submitted.add(1);
+      scrim.matchesSubmitted = [...submitted].sort((a, b) => a - b);
+
+      const final = scrim.matchesSubmitted.length >= matchCount;
+      if (final) scrim.status = 'COMPLETED';
       await scrim.save({ session });
+
+      summary = { matchNumber: match, matchCount, final, matchesSubmitted: scrim.matchesSubmitted };
 
       const rows = await scoredRegistrationsQuery(scrim._id)
         .session(session)
@@ -236,6 +299,11 @@ async function applyResults(scrimId, userId, results) {
       leaderboard = sortAndFormatLeaderboard(rows);
     });
 
+    // Tell the players (after the transaction has committed).
+    events.fireAndForget(events.resultsPublished(scrimId, summary));
+
+    // Arrays keep working for older callers; extra info rides along.
+    leaderboard.summary = summary;
     return leaderboard;
   } finally {
     await session.endSession();
@@ -257,7 +325,7 @@ const getLeaderboard = async (req, res) => {
     }
 
     const scrim = await Scrim.findById(id)
-      .select('_id status startsAt')
+      .select('_id status startsAt matchCount matchesSubmitted')
       .lean();
 
     if (!scrim) {
@@ -267,11 +335,19 @@ const getLeaderboard = async (req, res) => {
       });
     }
 
-    if (scrim.status !== 'COMPLETED') {
+    const matchCount = scrim.matchCount || 1;
+    const matchesSubmitted = scrim.matchesSubmitted || [];
+    const final = scrim.status === 'COMPLETED';
+
+    // Multi-match scrims show live standings after the first match.
+    if (!final && matchesSubmitted.length === 0) {
       return res.status(200).json({
         success: true,
         published: false,
-        message: 'Final results have not been published yet.',
+        final: false,
+        matchCount,
+        matchesSubmitted,
+        message: 'Results have not been published yet.',
         leaderboard: []
       });
     }
@@ -281,6 +357,9 @@ const getLeaderboard = async (req, res) => {
     return res.status(200).json({
       success: true,
       published: true,
+      final,
+      matchCount,
+      matchesSubmitted: final && matchesSubmitted.length === 0 ? [1] : matchesSubmitted,
       leaderboard
     });
   } catch (error) {
@@ -320,13 +399,19 @@ const saveResults = async (req, res) => {
   }
 
   try {
-    const leaderboard = await applyResults(id, req.user._id, results);
+    const leaderboard = await applyResults(id, req.user._id, results, req.body?.matchNumber || 1);
+    const { summary } = leaderboard;
 
     return res.status(200).json({
       success: true,
       published: true,
-      message: 'Final results saved and published successfully.',
-      leaderboard
+      final: summary.final,
+      matchCount: summary.matchCount,
+      matchesSubmitted: summary.matchesSubmitted,
+      message: summary.final
+        ? 'Final results saved and published successfully.'
+        : `Match ${summary.matchNumber} results saved. Live standings are updated.`,
+      leaderboard: [...leaderboard]
     });
   } catch (error) {
     if (RESULT_ERRORS[error.message]) {
@@ -348,6 +433,7 @@ const saveResults = async (req, res) => {
 };
 
 module.exports = {
+  buildLeaderboard,
   getLeaderboard,
   saveResults,
   applyResults,
