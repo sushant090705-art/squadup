@@ -343,7 +343,7 @@ function Register() {
             <p className="mt-7 text-center text-sm text-gray-300">
               Already have an account?
               <Link
-                to="/login"
+                to={safeNext(window.location.search) ? `/login?next=${encodeURIComponent(safeNext(window.location.search))}` : '/login'}
                 className="ml-2 font-bold text-purple-300 hover:text-purple-200"
               >
                 Login
