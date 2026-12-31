@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { isAdmin } = require('../utils/admin');
 
 function createToken(userId) {
   if (!process.env.JWT_SECRET) {
@@ -16,6 +17,7 @@ function publicUser(user) {
     username: user.username,
     email: user.email,
     avatarUrl: user.avatar?.url || null,
+    isAdmin: isAdmin(user),
     createdAt: user.createdAt
   };
 }
@@ -71,6 +73,14 @@ exports.login = async (req, res, next) => {
     const user = await User.findOne({ email }).select('+password');
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+    }
+
+    if (user.isBanned) {
+      return res.status(403).json({
+        success: false,
+        code: 'BANNED',
+        message: user.banReason ? `Your account has been banned: ${user.banReason}` : 'Your account has been banned.'
+      });
     }
 
     return res.status(200).json({

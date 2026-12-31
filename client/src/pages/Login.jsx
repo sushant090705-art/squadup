@@ -15,6 +15,13 @@ import {
 import { loginUser } from '../services/authService';
 import Operator from '../components/art/Operator';
 
+// Only same-site paths, so a crafted link cannot send users elsewhere.
+function safeNext(search) {
+  const next = new URLSearchParams(search).get('next') || '';
+  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '';
+}
+
+
 function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -56,7 +63,7 @@ function Login() {
       }
 
       // Redirect after successful login
-      navigate('/dashboard', { replace: true });
+      navigate(safeNext(window.location.search) || '/dashboard', { replace: true });
 
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');

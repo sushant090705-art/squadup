@@ -4,10 +4,12 @@ const { Server } = require('socket.io');
 const User = require('./models/User');
 const ChatMessage = require('./models/ChatMessage');
 const allowedOrigins = require('./config/allowedOrigins');
+const { setIO, userRoom, emitToUsers } = require('./utils/realtime');
 const {
   normalizeRoom,
   roomKey,
   canAccessRoom,
+  roomMemberIds,
   serializeMessage
 } = require('./utils/chatAccess');
 
@@ -34,8 +36,9 @@ function initChatSocket(httpServer) {
       if (!token) return next(new Error('Authentication required.'));
 
       const payload = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(payload.sub).select('username avatar');
+      const user = await User.findById(payload.sub).select('username avatar isBanned');
       if (!user) return next(new Error('User account not found.'));
+      if (user.isBanned) return next(new Error('Your account has been banned.'));
 
       socket.data.user = user;
       return next();
@@ -44,8 +47,13 @@ function initChatSocket(httpServer) {
     }
   });
 
+  setIO(io);
+
   io.on('connection', (socket) => {
     const user = socket.data.user;
+
+    // Personal room for notifications and unread-chat updates.
+    socket.join(userRoom(user._id));
     const sentAt = [];
 
     socket.on('chat:join', async (data, ack) => {
@@ -108,6 +116,15 @@ function initChatSocket(httpServer) {
 
         const payload = serializeMessage(message);
         io.to(roomKey(room)).emit('chat:message', payload);
+
+        // Let every member's open tabs bump their unread badges.
+        roomMemberIds(room)
+          .then((ids) => emitToUsers(ids, 'chat:activity', {
+            roomType: room.roomType,
+            roomId: room.roomId,
+            senderId: String(user._id)
+          }))
+          .catch(() => {});
         return reply(ack, { ok: true, message: payload });
       } catch (error) {
         console.error('chat:send failed:', error.message);

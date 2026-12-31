@@ -50,10 +50,11 @@ export function removeSquadLogo(squadId, token) {
 // Upload match result screenshots; the server reads placements and
 // kills from them. With autoPublish, the leaderboard is published
 // straight away when every team was read clearly.
-export function extractScrimResults(scrimId, files, { autoPublish = false } = {}, token) {
+export function extractScrimResults(scrimId, files, { autoPublish = false, matchNumber = 1 } = {}, token) {
   const formData = new FormData();
   files.forEach((file) => formData.append('screenshots', file));
   formData.append('autoPublish', String(Boolean(autoPublish)));
+  formData.append('matchNumber', String(matchNumber));
 
   return formRequest(`/scrims/${scrimId}/results/extract`, { formData, token });
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2, MessageCircle, Send } from 'lucide-react';
+import { Ban, ChevronDown, ChevronUp, Flag, Loader2, MessageCircle, MoreVertical, Send } from 'lucide-react';
 
 import Avatar from '../media/Avatar';
 import {
@@ -9,6 +9,9 @@ import {
   leaveChatRoom,
   sendChatMessage,
 } from '../../services/chatService';
+import { markRoomRead, setRoomActive, useUnreadCount } from '../../services/chatUnread';
+import { blockPlayer, loadBlocked, useBlockedIds } from '../../services/safetyService';
+import ReportDialog from '../safety/ReportDialog';
 
 const MAX_LENGTH = 500;
 
@@ -40,6 +43,7 @@ function formatTime(value) {
 // Live chat for one room. It connects only after the user opens it.
 function ChatPanel({ roomType, roomId, title = 'Chat', subtitle = '', defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen);
+  const unread = useUnreadCount(roomType, roomId);
 
   return (
     <div className="mt-4 overflow-hidden rounded-xl border border-purple-300/20 bg-white/[0.05]">
@@ -51,7 +55,12 @@ function ChatPanel({ roomType, roomId, title = 'Chat', subtitle = '', defaultOpe
         <span className="flex items-center gap-2">
           <MessageCircle size={18} className="text-purple-300" />
           <span>
-            <span className="block text-sm font-bold text-white">{title}</span>
+            <span className="flex items-center gap-2 text-sm font-bold text-white">
+              {title}
+              {unread > 0 && !open && (
+                <span className="rounded-full bg-cyan-500 px-2 py-0.5 text-[11px] font-black text-white">{unread > 99 ? '99+' : unread} new</span>
+              )}
+            </span>
             {subtitle && <span className="block text-xs text-gray-400">{subtitle}</span>}
           </span>
         </span>
@@ -76,6 +85,24 @@ function ChatRoom({ roomType, roomId }) {
   const listRef = useRef(null);
   const stickToBottomRef = useRef(true);
   const myId = getCurrentUserId();
+  const blockedIds = useBlockedIds();
+  const [menuFor, setMenuFor] = useState(null);
+  const [reporting, setReporting] = useState(null);
+  const visibleMessages = messages.filter((message) => !blockedIds.has(String(message.sender?._id)));
+
+  useEffect(() => {
+    loadBlocked();
+  }, []);
+
+  async function handleBlock(sender) {
+    setMenuFor(null);
+    if (!window.confirm(`Block ${sender.username}? You will stop seeing their chat messages.`)) return;
+    try {
+      await blockPlayer({ _id: sender._id, username: sender.username, avatarUrl: sender.avatarUrl });
+    } catch (blockError) {
+      setError(blockError.message);
+    }
+  }
   const loggedIn = Boolean(localStorage.getItem('squadup_token'));
 
   const loadLatest = useCallback(async () => {
@@ -136,6 +163,11 @@ function ChatRoom({ roomType, roomId }) {
     socket.on('connect_error', handleConnectError);
     socket.on('chat:message', handleMessage);
 
+    function handleDeleted({ _id }) {
+      setMessages((current) => current.filter((message) => String(message._id) !== String(_id)));
+    }
+    socket.on('chat:deleted', handleDeleted);
+
     if (socket.connected) handleConnect();
 
     return () => {
@@ -144,9 +176,23 @@ function ChatRoom({ roomType, roomId }) {
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleConnectError);
       socket.off('chat:message', handleMessage);
+      socket.off('chat:deleted', handleDeleted);
       leaveChatRoom(roomType, roomId);
     };
   }, [roomType, roomId, loadLatest]);
+
+  // While the panel is open its room counts as read.
+  useEffect(() => {
+    setRoomActive(roomType, roomId, true);
+    return () => {
+      setRoomActive(roomType, roomId, false);
+      markRoomRead(roomType, roomId);
+    };
+  }, [roomType, roomId]);
+
+  useEffect(() => {
+    if (messages.length) markRoomRead(roomType, roomId);
+  }, [messages.length, roomType, roomId]);
 
   // Keep the view pinned to the newest message unless the user scrolled up.
   useEffect(() => {
@@ -233,19 +279,41 @@ function ChatRoom({ roomType, roomId }) {
           <div className="flex h-full items-center justify-center text-gray-400">
             <Loader2 size={20} className="animate-spin" />
           </div>
-        ) : messages.length === 0 ? (
+        ) : visibleMessages.length === 0 ? (
           <p className="pt-10 text-center text-xs text-gray-400">No messages yet. Say hi!</p>
         ) : (
-          messages.map((message) => {
+          visibleMessages.map((message) => {
             const mine = String(message.sender?._id) === myId;
             return (
-              <div key={message._id} className={`flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
+              <div key={message._id} className={`group relative flex items-end gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
                 {!mine && <Avatar src={message.sender?.avatarUrl} name={message.sender?.username} size={28} />}
                 <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${mine ? 'rounded-br-sm bg-purple-600 text-white' : 'rounded-bl-sm bg-[#170a31]/90 text-gray-100'}`}>
                   {!mine && <p className="mb-0.5 text-[11px] font-bold text-purple-300">{message.sender?.username}</p>}
                   <p className="whitespace-pre-wrap break-words">{message.text}</p>
                   <p className={`mt-1 text-right text-[10px] ${mine ? 'text-purple-200' : 'text-gray-500'}`}>{formatTime(message.createdAt)}</p>
                 </div>
+                {!mine && (
+                  <div className="relative self-center">
+                    <button
+                      type="button"
+                      aria-label="Message options"
+                      onClick={() => setMenuFor(menuFor === message._id ? null : message._id)}
+                      className="rounded-md p-1 text-gray-500 opacity-60 hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                    >
+                      <MoreVertical size={14} />
+                    </button>
+                    {menuFor === message._id && (
+                      <div className="absolute left-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-xl border border-white/15 bg-[#170a31] text-xs shadow-xl">
+                        <button type="button" onClick={() => { setMenuFor(null); setReporting(message); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-gray-200 hover:bg-white/10">
+                          <Flag size={13} className="text-red-400" /> Report message
+                        </button>
+                        <button type="button" onClick={() => handleBlock(message.sender)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-gray-200 hover:bg-white/10">
+                          <Ban size={13} className="text-orange-400" /> Block {message.sender?.username}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
@@ -253,6 +321,15 @@ function ChatRoom({ roomType, roomId }) {
       </div>
 
       {error && <p className="px-4 pb-2 text-xs text-red-400">{error}</p>}
+
+      {reporting && (
+        <ReportDialog
+          targetType="MESSAGE"
+          targetId={reporting._id}
+          label={`Message from ${reporting.sender?.username}: "${reporting.text.slice(0, 80)}"`}
+          onClose={() => setReporting(null)}
+        />
+      )}
 
       <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-white/[0.1] p-3">
         <input

@@ -20,6 +20,7 @@ import Operator from '../art/Operator';
 import Avatar from '../media/Avatar';
 import ImageUploadControl from '../media/ImageUploadControl';
 import ChatPanel from '../chat/ChatPanel';
+import SquadInvite from './SquadInvite';
 import { uploadSquadLogo, removeSquadLogo } from '../../services/uploadService';
 
 const API_BASE_URL =
@@ -1005,6 +1006,10 @@ function MySquad() {
                       );
                     })}
                   </div>
+                )}
+
+                {isOwner && (
+                  <SquadInvite squadId={squad._id} squadName={squad.squadName} full={members.length >= 4} />
                 )}
 
                 <ChatPanel

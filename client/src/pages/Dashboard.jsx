@@ -3,9 +3,10 @@ import {
   Users,
   UserRoundSearch,
   Trophy,
+  Medal,
+  ShieldCheck,
   Shield,
   UserCircle,
-  Bell,
   Search,
   ChevronDown,
   ArrowRight,
@@ -30,7 +31,13 @@ import ScrimResults from '../components/scrims/ScrimResults';
 import ScrimMatchControl from '../components/scrims/ScrimMatchControl';
 import ChatPanel from '../components/chat/ChatPanel';
 import ThemeToggle from '../components/ThemeToggle';
+import NotificationBell from '../components/NotificationBell';
+import Rankings from '../components/stats/Rankings';
+import InstallAppButton from '../components/InstallAppButton';
+import { getCurrentUser } from '../services/authService';
+import { updateStoredUser } from '../services/uploadService';
 import { disconnectChatSocket } from '../services/chatService';
+import { startUnreadTracking, stopUnreadTracking, useUnreadTotal } from '../services/chatUnread';
 import Operator from '../components/art/Operator';
 import Avatar from '../components/media/Avatar';
 import {
@@ -44,6 +51,7 @@ import {
   cancelScrimRegistration,
   reviewScrimRegistration,
   getMyRegistrations,
+  getScrimById,
 } from '../services/scrimServices';
 
 import { useState, useEffect } from 'react';
@@ -143,7 +151,7 @@ function Dashboard() {
   const [editingScrim, setEditingScrim] = useState(false);
   const [editScrimError, setEditScrimError] = useState('');
   const [editScrimSuccess, setEditScrimSuccess] = useState('');
-  const [editScrimForm, setEditScrimForm] = useState({ title: '', description: '', map: '', region: '', startsAt: '', registrationOpensAt: '', registrationClosesAt: '' });
+  const [editScrimForm, setEditScrimForm] = useState({ title: '', description: '', map: '', region: '', startsAt: '', registrationOpensAt: '', registrationClosesAt: '', matchCount: 1 });
 
   const [players, setPlayers] = useState([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
@@ -178,6 +186,7 @@ function Dashboard() {
   });
 
   function handleLogout() {
+    stopUnreadTracking();
     disconnectChatSocket();
     localStorage.removeItem('squadup_token');
     localStorage.removeItem('squadup_user');
@@ -189,6 +198,7 @@ function Dashboard() {
     { name: 'Find Players', icon: UserRoundSearch },
     { name: 'Find Squads', icon: Users },
     { name: 'Scrims', icon: Trophy },
+    { name: 'Rankings', icon: Medal },
     { name: 'My Registrations', icon: CheckCircle2 },
     { name: 'My Squad', icon: Shield },
     { name: 'Profile', icon: UserCircle },
@@ -280,6 +290,76 @@ function Dashboard() {
     loadScrimRegistrations(scrim._id);
   }
 
+  async function openScrimById(scrimId) {
+    try {
+      const data = await getScrimById(scrimId);
+      const scrim = data.scrim || data.data?.scrim || data.data;
+      if (scrim?._id) openScrimDetails(scrim);
+    } catch {
+      // The scrim may have been deleted; just stay on the tab.
+    }
+  }
+
+  // Where a notification (bell, toast or phone push) should take the user.
+  function openNotificationLink(link = {}) {
+    if (link.path) {
+      navigate(link.path);
+      return;
+    }
+    if (link.tab === 'Leaderboard' && link.scrimId) {
+      navigate(`/scrims/${link.scrimId}/leaderboard`);
+      return;
+    }
+    if (link.tab) changeTab(link.tab);
+    if (link.scrimId) openScrimById(link.scrimId);
+  }
+
+  const squadChatUnread = useUnreadTotal('SQUAD');
+  const scrimChatUnread = useUnreadTotal('SCRIM');
+
+  useEffect(() => {
+    startUnreadTracking();
+  }, []);
+
+  // Refresh the cached user (admin flag) and sign out banned accounts.
+  const [isAdmin, setIsAdmin] = useState(() => {
+    try {
+      return Boolean(JSON.parse(localStorage.getItem('squadup_user') || '{}').isAdmin);
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const token = localStorage.getItem('squadup_token');
+    if (!token) return;
+    getCurrentUser(token)
+      .then((data) => {
+        if (!data?.user) return;
+        updateStoredUser({ isAdmin: Boolean(data.user.isAdmin) });
+        setIsAdmin(Boolean(data.user.isAdmin));
+      })
+      .catch((error) => {
+        if (/banned/i.test(error.message || '')) {
+          window.alert(error.message);
+          handleLogout();
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Phone push notifications open /dashboard?tab=...&scrim=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    const scrimId = params.get('scrim');
+    if (!tab && !scrimId) return;
+    window.history.replaceState(null, '', '/dashboard');
+    openNotificationLink({ tab, scrimId });
+    // Runs once on load; the link handler only reads current state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function toLocalDateTimeInput(value) {
     if (!value) return '';
     const date = new Date(value);
@@ -300,6 +380,7 @@ function Dashboard() {
       startsAt: toLocalDateTimeInput(selectedScrim.startsAt),
       registrationOpensAt: toLocalDateTimeInput(selectedScrim.registrationOpensAt),
       registrationClosesAt: toLocalDateTimeInput(selectedScrim.registrationClosesAt),
+      matchCount: selectedScrim.matchCount || 1,
     });
     setShowEditScrim(true);
   }
@@ -320,7 +401,7 @@ function Dashboard() {
       setEditingScrim(true);
       setEditScrimError('');
       setEditScrimSuccess('');
-      const payload = { title: editScrimForm.title, description: editScrimForm.description, map: editScrimForm.map, region: editScrimForm.region, startsAt: startsAt.toISOString(), registrationOpensAt: opensAt.toISOString(), registrationClosesAt: closesAt.toISOString() };
+      const payload = { title: editScrimForm.title, description: editScrimForm.description, map: editScrimForm.map, region: editScrimForm.region, startsAt: startsAt.toISOString(), registrationOpensAt: opensAt.toISOString(), registrationClosesAt: closesAt.toISOString(), matchCount: Number(editScrimForm.matchCount) || 1 };
       const response = await updateScrim(selectedScrim._id, payload, token);
       const updated = response.scrim || response.data?.scrim || response.data || { ...selectedScrim, ...payload };
       setSelectedScrim(updated);
@@ -816,9 +897,24 @@ function Dashboard() {
                         {notifCount > 9 ? '9+' : notifCount}
                       </span>
                     )}
+                    {((item.name === 'My Squad' && squadChatUnread > 0) || (item.name === 'Scrims' && scrimChatUnread > 0)) && (
+                      <span title="Unread chat messages" className="ml-auto flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full bg-cyan-500 px-1.5 text-[11px] font-black text-white">
+                        {(() => { const n = item.name === 'My Squad' ? squadChatUnread : scrimChatUnread; return n > 9 ? '9+' : n; })()}
+                      </span>
+                    )}
                   </button>
                 );
               })}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin')}
+                  className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold text-amber-200 transition hover:bg-white/[0.06]"
+                >
+                  <ShieldCheck size={20} />
+                  Admin panel
+                </button>
+              )}
             </nav>
           </div>
 
@@ -905,21 +1001,11 @@ function Dashboard() {
               />
             </div>
 
+            <div className="hidden sm:block"><InstallAppButton /></div>
+
             <ThemeToggle />
 
-            <button
-              type="button"
-              onClick={() => changeTab('My Registrations')}
-              title={notifCount > 0 ? `${notifCount} update(s)` : 'No new updates'}
-              className="relative rounded-full p-2 text-gray-200 hover:bg-white/10"
-            >
-              <Bell size={20} />
-              {notifCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-purple-500 px-1 text-[11px] font-black text-white">
-                  {notifCount > 9 ? '9+' : notifCount}
-                </span>
-              )}
-            </button>
+            <NotificationBell onOpenLink={openNotificationLink} />
 
             <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 md:px-3">
               <Avatar src={userAvatarUrl} name={userName} size={32} maxInitials={1} />
@@ -1373,6 +1459,8 @@ function Dashboard() {
           )}
 
           {activeTab === 'My Squad' && <MySquad />}
+
+          {activeTab === 'Rankings' && <Rankings />}
           </div>
 
           <footer className="border-t border-white/[0.16] py-6 text-center text-xs text-gray-600">
@@ -1401,7 +1489,7 @@ function Dashboard() {
               <div>
                 <span className="rounded-md bg-purple-500/15 px-2 py-1 text-xs font-bold text-purple-300">{selectedScrim.game} · {selectedScrim.mode}</span>
                 <h2 className="mt-3 text-3xl">{selectedScrim.title}{selectedScrim.scrimNumber ? <span className="ml-2 text-sm font-semibold text-gray-500">#{selectedScrim.scrimNumber}</span> : null}</h2>
-                <p className="mt-1 text-sm text-gray-400">{selectedScrim.region || 'Region not specified'} · {selectedScrim.map || 'Map not specified'}</p>
+                <p className="mt-1 text-sm text-gray-400">{selectedScrim.region || 'Region not specified'} · {selectedScrim.map || 'Map not specified'}{selectedScrim.matchCount > 1 ? ` · ${selectedScrim.matchCount} matches` : ''}</p>
               </div>
               <button onClick={() => setSelectedScrim(null)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
             </div>
@@ -1556,6 +1644,7 @@ function Dashboard() {
               <label className="text-xs font-semibold text-gray-300">Scrim Starts At<input type="datetime-local" required value={editScrimForm.startsAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, startsAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
               <label className="text-xs font-semibold text-gray-300">Registration Opens<input type="datetime-local" required value={editScrimForm.registrationOpensAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationOpensAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
               <label className="text-xs font-semibold text-gray-300">Registration Closes<input type="datetime-local" required value={editScrimForm.registrationClosesAt} onChange={(e) => setEditScrimForm((v) => ({ ...v, registrationClosesAt: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white [color-scheme:dark]" /></label>
+              <label className="text-xs font-semibold text-gray-300">Number of Matches<select value={editScrimForm.matchCount} onChange={(e) => setEditScrimForm((v) => ({ ...v, matchCount: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400">{[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n === 1 ? '1 match' : `${n} matches (points add up)`}</option>)}</select></label>
             </div>
             <label className="mt-4 block text-xs font-semibold text-gray-300">Description<textarea rows={4} maxLength={500} value={editScrimForm.description} onChange={(e) => setEditScrimForm((v) => ({ ...v, description: e.target.value }))} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400" /></label>
             <p className="mt-3 text-[11px] text-gray-500">Game, mode and slot capacity cannot be changed after creation.</p>
@@ -1804,7 +1893,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
   const [formSuccess, setFormSuccess] = useState('');
   const [form, setForm] = useState({
     title: '', description: '', game: 'BGMI', mode: 'SQUAD', map: 'Erangel', region: 'India',
-    registrationOpensAt: '', registrationClosesAt: '', startsAt: ''
+    registrationOpensAt: '', registrationClosesAt: '', startsAt: '', matchCount: 1
   });
 
   const slotLimits = { SOLO: 100, DUO: 50, SQUAD: 16 };
@@ -1841,13 +1930,14 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
       registrationOpensAt: opensAt.toISOString(),
       registrationClosesAt: closesAt.toISOString(),
       startsAt: startsAt.toISOString(),
-      maxSlots: slotLimits[form.mode]
+      maxSlots: slotLimits[form.mode],
+      matchCount: Number(form.matchCount) || 1
     };
 
     try {
       await onCreateScrim(payload);
       setFormSuccess('Scrim created successfully.');
-      setForm({ title: '', description: '', game: 'BGMI', mode: 'SQUAD', map: 'Erangel', region: 'India', registrationOpensAt: '', registrationClosesAt: '', startsAt: '' });
+      setForm({ title: '', description: '', game: 'BGMI', mode: 'SQUAD', map: 'Erangel', region: 'India', registrationOpensAt: '', registrationClosesAt: '', startsAt: '', matchCount: 1 });
       setShowCreateForm(false);
     } catch (error) {
       setFormError(error.message || 'Could not create scrim.');
@@ -1959,6 +2049,11 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
             </label>
             <label className="text-xs font-semibold text-gray-300">Scrim Starts At
               <input type="datetime-local" name="startsAt" value={form.startsAt} onChange={updateForm} required className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400 [color-scheme:dark]" />
+            </label>
+            <label className="text-xs font-semibold text-gray-300">Number of Matches
+              <select name="matchCount" value={form.matchCount} onChange={updateForm} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white outline-none focus:border-purple-400">
+                {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n === 1 ? '1 match' : `${n} matches (points add up)`}</option>)}
+              </select>
             </label>
           </div>
 

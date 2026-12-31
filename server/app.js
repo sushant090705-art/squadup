@@ -9,6 +9,11 @@ const squadRoutes = require('./routes/squadRoutes');
 const scrimRoutes = require('./routes/scrimRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const statsRoutes = require('./routes/statsRoutes');
+const shareRoutes = require('./routes/shareRoutes');
+const safetyRoutes = require('./routes/safetyRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const {
   notFound,
@@ -25,6 +30,11 @@ const requiredMiddleware = {
   scrimRoutes,
   uploadRoutes,
   chatRoutes,
+  notificationRoutes,
+  statsRoutes,
+  shareRoutes,
+  safetyRoutes,
+  adminRoutes,
   notFound,
   errorHandler
 };
@@ -100,6 +110,11 @@ app.use('/api/squads', squadRoutes);
 app.use('/api/scrims', scrimRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/stats', statsRoutes);
+app.use('/share', shareRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api', safetyRoutes);
 
 // 404 and error handling
 app.use(notFound);

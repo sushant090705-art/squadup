@@ -14,7 +14,10 @@ const {
   removeSquadMember,
   leaveSquad,
   assignIGL,
-  deleteSquad
+  deleteSquad,
+  getInviteLink,
+  getSquadByInvite,
+  joinByInvite
 } = require('../controllers/squadController');
 
 const protect = require('../middleware/auth');
@@ -23,6 +26,11 @@ const router = express.Router();
 
 // Public routes
 router.get('/', getAllSquads);
+
+// Invite links (before /:id so "invite" is not read as an ID)
+router.get('/invite/:code', getSquadByInvite);
+router.post('/invite/:code/join', protect, joinByInvite);
+router.post('/:id/invite', protect, getInviteLink);
 
 // Protected squad routes
 router.get('/my-squads', protect, getMySquads);

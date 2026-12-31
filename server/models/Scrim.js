@@ -112,6 +112,26 @@ const scrimSchema = new mongoose.Schema(
       default: null
     },
 
+    // Multi-match scrims: points from every match add up.
+    matchCount: {
+      type: Number,
+      min: 1,
+      max: 6,
+      default: 1
+    },
+
+    // Match numbers whose results have been published.
+    matchesSubmitted: {
+      type: [Number],
+      default: []
+    },
+
+    // Set once the "starts in 15 minutes" reminder has gone out.
+    reminderSentAt: {
+      type: Date,
+      default: null
+    },
+
     // Result screenshots uploaded by the host (stored on Cloudinary)
     resultScreenshots: {
       type: [{

@@ -184,7 +184,7 @@ export async function getScrimLeaderboard(scrimId) {
 }
 
 // Host submits final match results
-export async function saveScrimResults(scrimId, results, token) {
+export async function saveScrimResults(scrimId, results, token, matchNumber = 1) {
   if (!Array.isArray(results)) {
     throw new Error('Results must be provided as an array.');
   }
@@ -194,7 +194,7 @@ export async function saveScrimResults(scrimId, results, token) {
     {
       method: 'PUT',
       // Backend expects { results: [...] }, not a direct array.
-      body: JSON.stringify({ results }),
+      body: JSON.stringify({ results, matchNumber }),
     },
     token
   );

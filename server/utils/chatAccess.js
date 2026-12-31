@@ -49,6 +49,53 @@ async function canAccessRoom(userId, room) {
   return false;
 }
 
+// Everyone who can read a room (used to push unread-count updates).
+async function roomMemberIds(room) {
+  if (room.roomType === 'SQUAD') {
+    const squad = await Squad.findById(room.roomId).select('members').lean();
+    return squad ? squad.members.map(String) : [];
+  }
+
+  const [scrim, registrations] = await Promise.all([
+    Scrim.findById(room.roomId).select('createdBy').lean(),
+    ScrimRegistration.find({
+      scrim: room.roomId,
+      status: { $in: SCRIM_CHAT_STATUSES }
+    }).select('players').lean()
+  ]);
+
+  const ids = registrations.flatMap((registration) => registration.players.map(String));
+  if (scrim) ids.push(String(scrim.createdBy));
+  return [...new Set(ids)];
+}
+
+// Rooms a user can currently chat in. Scrim lobbies are listed only
+// for scrims that started less than a week ago or are still ahead.
+async function userRooms(userId) {
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+  const [squads, hostedScrims, registrations] = await Promise.all([
+    Squad.find({ members: userId }).select('_id').lean(),
+    Scrim.find({ createdBy: userId, startsAt: { $gte: since } }).select('_id').lean(),
+    ScrimRegistration.find({
+      players: userId,
+      status: { $in: SCRIM_CHAT_STATUSES }
+    }).select('scrim').populate({ path: 'scrim', select: '_id startsAt' }).lean()
+  ]);
+
+  const scrimIds = new Set(hostedScrims.map((scrim) => String(scrim._id)));
+  registrations.forEach((registration) => {
+    if (registration.scrim && new Date(registration.scrim.startsAt) >= since) {
+      scrimIds.add(String(registration.scrim._id));
+    }
+  });
+
+  return [
+    ...squads.map((squad) => ({ roomType: 'SQUAD', roomId: String(squad._id) })),
+    ...[...scrimIds].map((roomId) => ({ roomType: 'SCRIM', roomId }))
+  ];
+}
+
 function serializeMessage(message) {
   const sender = message.sender && typeof message.sender === 'object'
     ? message.sender
@@ -72,5 +119,7 @@ module.exports = {
   normalizeRoom,
   roomKey,
   canAccessRoom,
+  roomMemberIds,
+  userRooms,
   serializeMessage
 };

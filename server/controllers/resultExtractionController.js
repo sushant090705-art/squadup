@@ -316,6 +316,7 @@ exports.extractResultsFromScreenshots = async (req, res) => {
     let publishError = null;
 
     const wantsAutoPublish = String(req.body?.autoPublish) === 'true';
+    const matchNumber = Number(req.body?.matchNumber) || 1;
 
     if (wantsAutoPublish && proposal.ready) {
       try {
@@ -326,7 +327,8 @@ exports.extractResultsFromScreenshots = async (req, res) => {
             registrationId: row.registrationId,
             placement: row.placement,
             kills: row.kills
-          }))
+          })),
+          matchNumber
         );
         published = true;
       } catch (error) {
@@ -358,7 +360,9 @@ exports.extractResultsFromScreenshots = async (req, res) => {
       unmatched: proposal.unmatched,
       published,
       publishError,
-      leaderboard
+      matchNumber,
+      final: published ? leaderboard.summary.final : false,
+      leaderboard: [...leaderboard]
     });
   } catch (error) {
     if (error.statusCode && error.statusCode < 500) {

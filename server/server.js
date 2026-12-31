@@ -5,6 +5,7 @@ const http = require('http');
 const app = require('./app');
 const connectDB = require('./config/db');
 const initChatSocket = require('./socket');
+const { startScrimReminders } = require('./utils/scrimReminders');
 const { backfillScrimNumbers } = require('./utils/scrimNumber');
 
 const PORT = Number(process.env.PORT) || 5000;
@@ -26,6 +27,7 @@ async function startServer() {
     // Express and the Socket.IO chat share one HTTP server and port.
     const httpServer = http.createServer(app);
     initChatSocket(httpServer);
+    startScrimReminders();
 
     httpServer.listen(PORT, () => {
       console.log(`SquadUp API running on http://localhost:${PORT}`);
