@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   BellRing,
@@ -60,6 +61,7 @@ function NotificationBell({ onOpenLink }) {
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
   const wrapperRef = useRef(null);
+  const panelRef = useRef(null);
   const toastTimer = useRef(null);
 
   const load = useCallback(() => fetchNotifications()
@@ -104,10 +106,20 @@ function NotificationBell({ onOpenLink }) {
   useEffect(() => {
     if (!open) return undefined;
     function handleClick(event) {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) setOpen(false);
+      if (wrapperRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) return;
+      setOpen(false);
+    }
+    function handleKey(event) {
+      if (event.key === 'Escape') setOpen(false);
     }
     document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
+    document.addEventListener('touchstart', handleClick);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('touchstart', handleClick);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, [open]);
 
   async function openItem(item) {
@@ -171,8 +183,10 @@ function NotificationBell({ onOpenLink }) {
         )}
       </button>
 
-      {open && (
-        <div className="anim-pop absolute right-0 top-12 z-50 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-white/15 bg-[#170a31] shadow-2xl shadow-black/50">
+      {/* Rendered into <body>: the blurred header would otherwise clip and
+          re-anchor these fixed panels. */}
+      {open && createPortal(
+        <div ref={panelRef} className="anim-pop fixed inset-x-3 top-[88px] z-[105] flex max-h-[calc(100dvh-104px)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#170a31] shadow-2xl shadow-black/50 sm:left-auto sm:right-6 sm:w-[380px]">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <p className="font-bold text-white">Notifications</p>
             <button
@@ -185,7 +199,7 @@ function NotificationBell({ onOpenLink }) {
             </button>
           </div>
 
-          <div className="max-h-[60vh] overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {loading && !items.length ? (
               <div className="flex justify-center py-8 text-gray-400"><Loader2 size={20} className="animate-spin" /></div>
             ) : items.length === 0 ? (
@@ -243,14 +257,15 @@ function NotificationBell({ onOpenLink }) {
               </p>
             </div>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {toast && !open && (
+      {toast && !open && createPortal(
         <button
           type="button"
           onClick={() => openItem(toast)}
-          className="anim-pop fixed bottom-5 left-1/2 z-[130] flex w-[min(92vw,380px)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-purple-400/40 bg-[#170a31] p-4 text-left shadow-2xl shadow-black/60 sm:left-auto sm:right-5 sm:translate-x-0"
+          className="anim-pop fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-[130] flex w-[min(92vw,380px)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-purple-400/40 bg-[#170a31] p-4 text-left shadow-2xl shadow-black/60 sm:left-auto sm:right-5 sm:translate-x-0"
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-purple-500/20 text-purple-300"><ToastIcon size={17} /></span>
           <span className="min-w-0 flex-1">
@@ -267,7 +282,8 @@ function NotificationBell({ onOpenLink }) {
           >
             <X size={14} />
           </span>
-        </button>
+        </button>,
+        document.body,
       )}
     </div>
   );
