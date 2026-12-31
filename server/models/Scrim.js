@@ -112,6 +112,16 @@ const scrimSchema = new mongoose.Schema(
       default: null
     },
 
+    // Result screenshots uploaded by the host (stored on Cloudinary)
+    resultScreenshots: {
+      type: [{
+        url: { type: String, required: true },
+        publicId: { type: String, required: true },
+        uploadedAt: { type: Date, default: Date.now }
+      }],
+      default: []
+    },
+
     status: {
       type: String,
       enum: [

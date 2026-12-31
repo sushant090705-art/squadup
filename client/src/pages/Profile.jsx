@@ -13,10 +13,19 @@ import {
   Swords,
   Clock3,
   Fingerprint,
+  Camera,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import Operator from '../components/art/Operator';
+import Avatar from '../components/media/Avatar';
+import ImageUploadControl from '../components/media/ImageUploadControl';
+import { getCurrentUser } from '../services/authService';
+import {
+  uploadAvatar,
+  removeAvatar,
+  updateStoredUser,
+} from '../services/uploadService';
 
 // UI-only helpers for the live player card preview
 const GAME_LABELS = {
@@ -55,8 +64,17 @@ const initialForm = {
   experienceYears: '1',
 };
 
+function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('squadup_user') || '{}');
+  } catch {
+    return {};
+  }
+}
+
 function Profile() {
   const [form, setForm] = useState(initialForm);
+  const [avatarUrl, setAvatarUrl] = useState(() => getStoredUser().avatarUrl || null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isExistingProfile, setIsExistingProfile] = useState(false);
@@ -64,6 +82,35 @@ function Profile() {
   const [error, setError] = useState('');
 
   const token = localStorage.getItem('squadup_token');
+
+  // Refresh the profile photo from the server
+  useEffect(() => {
+    if (!token) return;
+    getCurrentUser(token)
+      .then((data) => {
+        if (data?.user) {
+          setAvatarUrl(data.user.avatarUrl || null);
+          updateStoredUser({ avatarUrl: data.user.avatarUrl || null });
+        }
+      })
+      .catch(() => {});
+  }, [token]);
+
+  async function handleAvatarUpload(file) {
+    const data = await uploadAvatar(file, token);
+    setAvatarUrl(data.avatarUrl);
+    updateStoredUser({ avatarUrl: data.avatarUrl });
+    setMessage('Profile photo updated.');
+    setError('');
+  }
+
+  async function handleAvatarRemove() {
+    await removeAvatar(token);
+    setAvatarUrl(null);
+    updateStoredUser({ avatarUrl: null });
+    setMessage('Profile photo removed.');
+    setError('');
+  }
 
   // Load existing player profile
   useEffect(() => {
@@ -312,6 +359,28 @@ function Profile() {
 
           <form onSubmit={handleSubmit} className="stagger space-y-6">
 
+            {/* Profile Photo */}
+            <section className={sectionClass}>
+              <div className="mb-5 flex items-center gap-3">
+                <div className="rounded-xl bg-purple-500/20 p-2.5 text-purple-300">
+                  <Camera size={20} />
+                </div>
+                <div>
+                  <h2 className="text-2xl">Profile Photo</h2>
+                  <p className="mt-1 text-xs text-gray-400">
+                    Shown on your player card, squads and leaderboards. Saves instantly.
+                  </p>
+                </div>
+              </div>
+
+              <ImageUploadControl
+                src={avatarUrl}
+                name={previewName}
+                onUpload={handleAvatarUpload}
+                onRemove={handleAvatarRemove}
+              />
+            </section>
+
             {/* Basic Information */}
             <section className={sectionClass}>
               <div className="mb-6 flex items-center gap-3">
@@ -531,7 +600,16 @@ function Profile() {
               </span>
             </div>
 
-            <div className="p-6">
+            <div className="px-6">
+              <Avatar
+                src={avatarUrl}
+                name={previewName}
+                size={72}
+                className="relative z-10 -mt-9 border-4 border-[#1C0F3D] shadow-lg"
+              />
+            </div>
+
+            <div className="p-6 pt-3">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400">
                 Player card preview
               </p>

@@ -21,6 +21,20 @@ function errorHandler(error, req, res, next) {
     });
   }
 
+  // File upload errors (too large, too many files, wrong field name)
+  if (error.name === 'MulterError') {
+    const messages = {
+      LIMIT_FILE_SIZE: 'Image is too large.',
+      LIMIT_FILE_COUNT: 'Too many images selected.',
+      LIMIT_UNEXPECTED_FILE: 'Too many images, or an unexpected upload field.'
+    };
+
+    return res.status(400).json({
+      success: false,
+      message: messages[error.code] || 'Image upload failed.'
+    });
+  }
+
   const status = error.statusCode || error.status || 500;
 
   if (status >= 500) {

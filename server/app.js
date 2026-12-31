@@ -7,6 +7,7 @@ const authRoutes = require('./routes/authRoutes');
 const playerProfileRoutes = require('./routes/playerProfileRoutes');
 const squadRoutes = require('./routes/squadRoutes');
 const scrimRoutes = require('./routes/scrimRoutes');
+const uploadRoutes = require('./routes/uploadRoutes');
 
 const {
   notFound,
@@ -21,6 +22,7 @@ const requiredMiddleware = {
   playerProfileRoutes,
   squadRoutes,
   scrimRoutes,
+  uploadRoutes,
   notFound,
   errorHandler
 };
@@ -100,6 +102,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/player-profile', playerProfileRoutes);
 app.use('/api/squads', squadRoutes);
 app.use('/api/scrims', scrimRoutes);
+app.use('/api/uploads', uploadRoutes);
 
 // 404 and error handling
 app.use(notFound);

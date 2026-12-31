@@ -1,6 +1,7 @@
 import { CheckCircle2, MapPin, Users } from 'lucide-react';
 
 import Operator from '../art/Operator';
+import Avatar from '../media/Avatar';
 
 // UI-only lookups
 const GAME_COLORS = {
@@ -57,9 +58,19 @@ function SquadCard({
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="relative z-10 -mt-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-white/30 bg-gradient-to-br from-purple-500 to-violet-600 text-base font-black text-white shadow-lg shadow-purple-950/50">
-              {initials || 'SQ'}
-            </div>
+            {squad.logo?.url ? (
+              <Avatar
+                src={squad.logo.url}
+                name={name}
+                shape="square"
+                size={56}
+                className="relative z-10 -mt-10 border-2 border-white/30 shadow-lg shadow-purple-950/50"
+              />
+            ) : (
+              <div className="relative z-10 -mt-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-white/30 bg-gradient-to-br from-purple-500 to-violet-600 text-base font-black text-white shadow-lg shadow-purple-950/50">
+                {initials || 'SQ'}
+              </div>
+            )}
           </div>
           <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${squad.status === 'FULL' ? 'bg-gray-500/20 text-gray-300' : 'bg-green-500/15 text-green-300'}`}>
             {squad.status === 'FULL' ? 'FULL' : 'RECRUITING'}

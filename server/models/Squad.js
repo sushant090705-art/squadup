@@ -97,6 +97,12 @@ const squadSchema = new mongoose.Schema(
       type: String,
       enum: ['OPEN', 'FULL'],
       default: 'OPEN'
+    },
+
+    // Squad logo stored on Cloudinary
+    logo: {
+      url: { type: String, default: null },
+      publicId: { type: String, default: null }
     }
   },
   { timestamps: true }

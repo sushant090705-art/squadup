@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Squad = require('../models/Squad');
 const PlayerProfile = require('../models/PlayerProfile');
 const SquadJoinRequest = require('../models/SquadJoinRequest');
+const { deleteImage } = require('../config/cloudinary');
 
 // ============================================
 // 1. CREATE A NEW SQUAD
@@ -51,8 +52,8 @@ exports.createSquad = async (req, res) => {
     });
 
     const populatedSquad = await Squad.findById(squad._id)
-      .populate('owner', 'username')
-      .populate('members', 'username');
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar');
 
     return res.status(201).json({
       success: true,
@@ -127,8 +128,8 @@ exports.getAllSquads = async (req, res) => {
 
     const squads = await Squad.find(filter)
       .select('-__v')
-      .populate('owner', 'username')
-      .populate('members', 'username')
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
       .sort({ createdAt: -1 })
       .skip((currentPage - 1) * pageLimit)
       .limit(pageLimit)
@@ -165,9 +166,9 @@ exports.getMySquads = async (req, res) => {
     const squads = await Squad.find({
       members: req.user._id
     })
-      .populate('owner', 'username')
-      .populate('members', 'username')
-      .populate('igl', 'username')
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar')
       .sort({ updatedAt: -1 })
       .lean();
 
@@ -247,9 +248,9 @@ exports.getSquadById = async (req, res) => {
     }
 
     const squad = await Squad.findById(id)
-      .populate('owner', 'username')
-      .populate('members', 'username')
-      .populate('igl', 'username');
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar');
 
     if (!squad) {
       return res.status(404).json({
@@ -433,7 +434,7 @@ exports.getSquadJoinRequests = async (req, res) => {
       squad: id,
       status: 'PENDING'
     })
-      .populate('player', 'username')
+      .populate('player', 'username avatar')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -751,9 +752,9 @@ exports.removeSquadMember = async (req, res) => {
     await squad.save();
 
     const updatedSquad = await Squad.findById(id)
-      .populate('owner', 'username')
-      .populate('members', 'username')
-      .populate('igl', 'username');
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar');
 
     return res.status(200).json({
       success: true,
@@ -824,9 +825,9 @@ exports.leaveSquad = async (req, res) => {
     await squad.save();
 
     const updatedSquad = await Squad.findById(id)
-      .populate('owner', 'username')
-      .populate('members', 'username')
-      .populate('igl', 'username');
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar');
 
     return res.status(200).json({
       success: true,
@@ -895,9 +896,9 @@ exports.assignIGL = async (req, res) => {
     await squad.save();
 
     const updatedSquad = await Squad.findById(id)
-      .populate('owner', 'username')
-      .populate('members', 'username')
-      .populate('igl', 'username');
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar');
 
     return res.status(200).json({
       success: true,
@@ -985,9 +986,9 @@ exports.updateSquad = async (req, res) => {
     await squad.save();
 
     const updatedSquad = await Squad.findById(id)
-      .populate('owner', 'username')
-      .populate('members', 'username')
-      .populate('igl', 'username');
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar');
 
     return res.status(200).json({
       success: true,
@@ -1051,6 +1052,11 @@ exports.deleteSquad = async (req, res) => {
 
     // Delete squad
     await Squad.findByIdAndDelete(id);
+
+    // Remove the squad logo from Cloudinary (never blocks the response)
+    if (squad.logo?.publicId) {
+      deleteImage(squad.logo.publicId);
+    }
 
     return res.status(200).json({
       success: true,
