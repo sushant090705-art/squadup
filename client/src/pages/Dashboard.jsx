@@ -8,7 +8,6 @@ import {
   Shield,
   UserCircle,
   Search,
-  ChevronDown,
   ArrowRight,
   CalendarDays,
   MapPin,
@@ -35,6 +34,7 @@ import NotificationBell from '../components/NotificationBell';
 import Rankings from '../components/stats/Rankings';
 import InstallAppButton from '../components/InstallAppButton';
 import ShareButtons from '../components/ShareButtons';
+import ProfileMenu from '../components/ProfileMenu';
 import { getCurrentUser } from '../services/authService';
 import { updateStoredUser } from '../services/uploadService';
 import { disconnectChatSocket } from '../services/chatService';
@@ -55,7 +55,7 @@ import {
   getScrimById,
 } from '../services/scrimServices';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 const API_BASE_URL =
@@ -124,7 +124,8 @@ function getStoredUserName() {
 function Dashboard() {
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('Dashboard');
+  // Coming back (e.g. from /profile) restores the tab saved in history.
+  const [activeTab, setActiveTab] = useState(() => window.history.state?.suTab || 'Dashboard');
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -826,8 +827,68 @@ function Dashboard() {
       return;
     }
 
+    // Each tab gets a history entry so the phone's back button returns to
+    // the previous tab instead of closing the app.
+    if (tab !== activeTab) {
+      const entry = { ...window.history.state, suTab: tab };
+      delete entry.suOverlay;
+      if (overlayEntryRef.current) {
+        // The menu's entry is reused for the new tab.
+        overlayEntryRef.current = false;
+        window.history.replaceState(entry, '');
+      } else {
+        window.history.pushState(entry, '');
+      }
+    }
+
     setActiveTab(tab);
   }
+
+  // Popups and the mobile menu also get one history entry, so back closes
+  // them first. Closing them with a button removes that entry again.
+  const overlayEntryRef = useRef(false);
+  const overlayOpen = Boolean(selectedScrim || selectedPlayer || showEditScrim || mobileMenu);
+
+  useEffect(() => {
+    if (overlayOpen && !overlayEntryRef.current) {
+      window.history.pushState({ ...window.history.state, suOverlay: true }, '');
+      overlayEntryRef.current = true;
+    } else if (!overlayOpen && overlayEntryRef.current) {
+      overlayEntryRef.current = false;
+      window.history.back();
+    }
+  }, [overlayOpen]);
+
+  function handleBack(state) {
+    if (overlayEntryRef.current) {
+      overlayEntryRef.current = false;
+      const layers = [showEditScrim, selectedPlayer, selectedScrim, mobileMenu].filter(Boolean).length;
+      // Close only the top-most layer.
+      if (showEditScrim) setShowEditScrim(false);
+      else if (selectedPlayer) setSelectedPlayer(null);
+      else if (selectedScrim) setSelectedScrim(null);
+      else setMobileMenu(false);
+      if (layers > 1) {
+        window.history.pushState({ ...window.history.state, suOverlay: true }, '');
+        overlayEntryRef.current = true;
+      }
+      return;
+    }
+    setActiveTab(state?.suTab || 'Dashboard');
+  }
+
+  const backHandlerRef = useRef(handleBack);
+  useEffect(() => {
+    backHandlerRef.current = handleBack;
+  });
+
+  useEffect(() => {
+    function onPopState(event) {
+      backHandlerRef.current(event.state);
+    }
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const userName = getStoredUserName();
   const userAvatarUrl = getStoredAvatarUrl();
@@ -1008,11 +1069,12 @@ function Dashboard() {
 
             <NotificationBell onOpenLink={openNotificationLink} />
 
-            <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 md:px-3">
-              <Avatar src={userAvatarUrl} name={userName} size={32} maxInitials={1} />
-              <span className="hidden max-w-[120px] truncate text-sm font-semibold sm:block">{userName}</span>
-              <ChevronDown size={15} className="text-gray-400" />
-            </div>
+            <ProfileMenu
+              name={userName}
+              avatarUrl={userAvatarUrl}
+              onProfile={() => navigate('/profile')}
+              onLogout={handleLogout}
+            />
           </div>
         </header>
 
