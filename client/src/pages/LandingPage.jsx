@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import landingImages from './landingImages';
 import Operator from '../components/art/Operator';
+import ThemeToggle from '../components/ThemeToggle';
 import { BattleRoyaleScene, SurvivalScene, TacticalScene } from '../components/art/GameArt';
 
 const IMG = landingImages;
@@ -135,6 +136,7 @@ export default function LandingPage() {
               {nav.map(([l, h]) => <a key={h} href={h} className="transition hover:text-purple-300">{l}</a>)}
             </nav>
             <div className="flex items-center gap-2 sm:gap-3">
+              <ThemeToggle />
               <Link to="/login" className="hidden px-3 text-sm font-bold text-gray-200 transition hover:text-purple-300 sm:block">Login</Link>
               <Link to="/register" className="whitespace-nowrap rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 px-3 py-2 text-xs font-bold shadow-[0_10px_26px_-10px_rgba(255,77,148,0.9)] transition hover:brightness-110 sm:px-4 sm:py-2.5 sm:text-sm">Get Started</Link>
               <button onClick={() => setMenu((v) => !v)} aria-label="Toggle navigation" className="grid h-10 w-10 place-items-center rounded-lg border border-white/15 md:hidden">
@@ -149,6 +151,9 @@ export default function LandingPage() {
             </div>
           )}
         </header>
+
+        {/* hero photo (Unsplash License) */}
+        <div aria-hidden="true" className="hero-photo pointer-events-none absolute inset-x-0 top-0 z-0 h-[860px]" />
 
         {/* HERO */}
         <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-4 pb-16 pt-12 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-24 lg:pt-20">
@@ -339,7 +344,7 @@ export default function LandingPage() {
         {/* CTA */}
         <section className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6">
           <Reveal>
-            <div className="relative overflow-hidden rounded-[2rem] border border-white/15 bg-gradient-to-br from-[#3b1670] via-[#2a1055] to-[#5a1a5a] px-6 py-14 sm:px-12">
+            <div className="game-photo photo-room photo-wide relative overflow-hidden rounded-[2rem] border border-white/15 bg-gradient-to-br from-[#3b1670] via-[#2a1055] to-[#5a1a5a] px-6 py-14 sm:px-12">
               <div className="pointer-events-none absolute -bottom-6 right-2 hidden w-[300px] opacity-95 md:block">
                 <Operator variant={1} color="#FF4D94" height={340} backdrop={false} />
               </div>

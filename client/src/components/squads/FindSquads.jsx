@@ -214,7 +214,7 @@ function FindSquads({
 
       {showCreateForm && (
         <div className="glass anim-pop overflow-hidden rounded-2xl p-5 sm:p-6">
-          <div className="relative -mx-5 -mt-5 mb-5 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] sm:-mx-6 sm:-mt-6">
+          <div className="game-photo photo-squad relative -mx-5 -mt-5 mb-5 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] sm:-mx-6 sm:-mt-6">
             <div className="absolute inset-0" style={{ background: 'radial-gradient(circle at 80% 40%, #FF4D9455, transparent 60%)' }} />
             <span className="pointer-events-none absolute -bottom-3 left-5 select-none whitespace-nowrap font-display text-6xl font-extrabold uppercase leading-none tracking-wide text-white/10">
               New Squad

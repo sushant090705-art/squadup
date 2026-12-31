@@ -29,6 +29,7 @@ import MyRegistrations from '../components/scrims/MyRegistrations';
 import ScrimResults from '../components/scrims/ScrimResults';
 import ScrimMatchControl from '../components/scrims/ScrimMatchControl';
 import ChatPanel from '../components/chat/ChatPanel';
+import ThemeToggle from '../components/ThemeToggle';
 import { disconnectChatSocket } from '../services/chatService';
 import Operator from '../components/art/Operator';
 import Avatar from '../components/media/Avatar';
@@ -821,7 +822,7 @@ function Dashboard() {
             </nav>
           </div>
 
-          <div className="relative mx-5 mb-5 overflow-hidden rounded-2xl border border-purple-300/25 bg-gradient-to-br from-[#5A2A9A] to-[#1d0d40] p-5">
+          <div className="game-photo photo-setup relative mx-5 mb-5 overflow-hidden rounded-2xl border border-purple-300/25 bg-gradient-to-br from-[#5A2A9A] to-[#1d0d40] p-5">
             <div
               className="pointer-events-none absolute -right-3 top-0 w-24"
               style={{
@@ -888,7 +889,7 @@ function Dashboard() {
           </div>
 
           <div className="flex items-center gap-3 md:gap-5">
-            <div className="relative hidden md:block">
+            <div className="relative hidden xl:block">
               <Search
                 size={17}
                 className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
@@ -903,6 +904,8 @@ function Dashboard() {
                 className="w-72 rounded-full border border-white/20 bg-white/[0.08] py-2.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-gray-500 focus:border-purple-400 focus:ring-4 focus:ring-purple-500/20"
               />
             </div>
+
+            <ThemeToggle />
 
             <button
               type="button"
@@ -949,7 +952,7 @@ function Dashboard() {
           {activeTab === 'Dashboard' && (
             <>
               {/* HERO */}
-              <section className="relative overflow-hidden rounded-[28px] border border-white/[0.16] bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-6 sm:p-8 md:min-h-[360px] md:p-10 lg:p-12">
+              <section className="game-photo photo-arena photo-wide relative overflow-hidden rounded-[28px] border border-white/[0.16] bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-6 sm:p-8 md:min-h-[360px] md:p-10 lg:p-12">
                 <div className="anim-drift absolute -left-20 -top-32 h-96 w-96 rounded-full bg-purple-500/40 blur-[100px]" />
                 <div className="anim-drift absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-cyan-400/25 blur-[100px]" style={{ animationDelay: '-6s' }} />
 
@@ -1382,7 +1385,7 @@ function Dashboard() {
       {selectedScrim && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-[#0b0418]/85 p-4 backdrop-blur-sm" onClick={() => setSelectedScrim(null)}>
           <div className="anim-pop max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-[22px] border border-white/20 bg-[#26124d] p-5 shadow-2xl shadow-black/50 sm:p-6" onClick={(event) => event.stopPropagation()}>
-            <div className="relative -mx-5 -mt-5 mb-5 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] sm:-mx-6 sm:-mt-6">
+            <div className="game-photo photo-stadium relative -mx-5 -mt-5 mb-5 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] sm:-mx-6 sm:-mt-6">
               <div
                 className="absolute inset-0"
                 style={{ background: `radial-gradient(circle at 85% 30%, ${GAME_COLORS[selectedScrim.game] || '#FF4D94'}66, transparent 60%)` }}
@@ -2004,7 +2007,7 @@ function ScrimSection({ scrims, loading, error, onRetry, onView, scrimFilter = '
               key={scrim._id}
               className="lift glass overflow-hidden rounded-2xl p-5 transition hover:border-purple-400/50"
             >
-              <div className="relative -mx-5 -mt-5 mb-4 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
+              <div className="game-photo photo-stadium relative -mx-5 -mt-5 mb-4 h-24 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
                 <div
                   className="absolute inset-0"
                   style={{ background: `radial-gradient(circle at 85% 30%, ${GAME_COLORS[scrim.game] || '#FF4D94'}66, transparent 60%)` }}

@@ -73,7 +73,7 @@ function Login() {
       <div className="anim-rise glass relative grid min-h-[680px] w-full max-w-6xl overflow-hidden rounded-[28px] shadow-2xl shadow-purple-950/40 md:grid-cols-[1.1fr_1fr]">
 
         {/* LEFT BRANDING PANEL */}
-        <section className="relative flex min-h-[600px] flex-col justify-between gap-6 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-6 sm:p-8 md:min-h-0 md:p-10 lg:p-12">
+        <section className="game-photo photo-headsets photo-wide relative flex min-h-[600px] flex-col justify-between gap-6 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-6 sm:p-8 md:min-h-0 md:p-10 lg:p-12">
 
           <div className="anim-drift absolute -left-20 -top-32 h-96 w-96 rounded-full bg-purple-500/40 blur-[100px]" />
           <div className="anim-drift absolute -bottom-20 right-0 h-80 w-80 rounded-full bg-cyan-400/25 blur-[100px]" style={{ animationDelay: '-6s' }} />
