@@ -8,7 +8,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
-<meta name="theme-color" content="#170A31" />
+<meta name="theme-color" content="#0b0616" />
+<script>
+  // Apply the saved theme before first paint to avoid a flash.
+  try {
+    var saved = localStorage.getItem('squadup_theme');
+    var theme = saved === 'light' || saved === 'dark' ? saved
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+</script>
   </head>
   <body>
     <div id="root"></div>

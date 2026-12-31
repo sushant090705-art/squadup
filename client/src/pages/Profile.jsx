@@ -303,7 +303,7 @@ function Profile() {
         </Link>
 
         {/* HERO */}
-        <header className="anim-rise relative mb-8 overflow-hidden rounded-[28px] border border-white/15 bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-7 sm:p-10">
+        <header className="game-photo photo-room photo-wide anim-rise relative mb-8 overflow-hidden rounded-[28px] border border-white/15 bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38] p-7 sm:p-10">
           <div className="anim-drift pointer-events-none absolute -left-16 -top-20 h-72 w-72 rounded-full bg-purple-500/40 blur-[90px]" />
 
           <div className="pointer-events-none absolute -bottom-1 right-2 hidden w-[300px] md:block lg:right-10 lg:w-[340px]">

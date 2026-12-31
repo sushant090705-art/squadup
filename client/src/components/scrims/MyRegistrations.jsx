@@ -149,7 +149,7 @@ function MyRegistrations({ onOpenScrim, onLoaded, refreshKey = 0 }) {
 
             return (
               <div key={registration._id} className="lift glass overflow-hidden rounded-2xl p-5 transition hover:border-purple-400/50">
-                <div className="relative -mx-5 -mt-5 mb-4 h-20 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
+                <div className="game-photo photo-stadium relative -mx-5 -mt-5 mb-4 h-20 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
                   <div
                     className="absolute inset-0"
                     style={{ background: `radial-gradient(circle at 85% 30%, ${GAME_COLORS[scrim.game] || '#FF4D94'}66, transparent 60%)` }}

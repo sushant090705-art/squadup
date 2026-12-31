@@ -1,0 +1,294 @@
+/* =====================================================================
+   SquadUp gaming skin + light theme
+   Loaded after index.css. Rules here are unlayered, so they win over
+   Tailwind utilities without !important.
+   ===================================================================== */
+
+/* ---------- free-license photos (Unsplash License, see PHOTO_CREDITS.md) ---------- */
+:root {
+  --photo-hero: url('https://images.unsplash.com/photo-1762769152062-9581ad081c4c?auto=format&fit=crop&w=1800&q=70');
+  --photo-arena: url('https://images.unsplash.com/photo-1783979384797-7a5d2ad23fc8?auto=format&fit=crop&w=1600&q=70');
+  --photo-stadium: url('https://images.unsplash.com/photo-1780766382547-a0ffa16bd32d?auto=format&fit=crop&w=1000&q=65');
+  --photo-cafe: url('https://images.unsplash.com/photo-1758410473735-c76baff30a79?auto=format&fit=crop&w=1200&q=70');
+  --photo-squad: url('https://images.unsplash.com/photo-1759701546851-1d903ac1a2e2?auto=format&fit=crop&w=1000&q=65');
+  --photo-setup: url('https://images.unsplash.com/photo-1616588589676-62b3bd4ff6d2?auto=format&fit=crop&w=1000&q=65');
+  --photo-headsets: url('https://images.unsplash.com/photo-1560419284-6c2d2b5e0483?auto=format&fit=crop&w=1200&q=70');
+  --photo-room: url('https://images.unsplash.com/photo-1633545491399-54a16aa6a871?auto=format&fit=crop&w=1600&q=70');
+
+  --neon-pink: #ff4d94;
+  --neon-cyan: #3fd8ff;
+  --neon-violet: #8b5cf6;
+  --hud-line: linear-gradient(90deg, transparent, rgba(255, 77, 148, 0.75), rgba(63, 216, 255, 0.75), transparent);
+}
+
+/* ---------- dark (default) gaming backdrop ---------- */
+:root,
+[data-theme='dark'] {
+  background: #0b0616;
+}
+
+body {
+  background:
+    radial-gradient(900px 560px at 92% -6%, rgba(255, 77, 148, 0.3), transparent 62%),
+    radial-gradient(800px 700px at -8% 60%, rgba(124, 58, 237, 0.36), transparent 62%),
+    radial-gradient(700px 500px at 60% 112%, rgba(63, 216, 255, 0.14), transparent 60%),
+    #0b0616;
+  background-attachment: fixed;
+}
+
+/* faint HUD grid + scanlines behind everything */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(rgba(139, 92, 246, 0.07) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(139, 92, 246, 0.07) 1px, transparent 1px) 0 0 / 56px 56px;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 30%, #000 30%, transparent 85%);
+}
+
+/* neon headings */
+h1, h2 {
+  text-shadow: 0 0 22px rgba(255, 77, 148, 0.28), 0 0 2px rgba(255, 255, 255, 0.15);
+}
+.bg-clip-text, .su-shine, .score-text, .text-transparent { text-shadow: none; }
+
+/* glass cards: HUD line on top + neon edge on hover */
+.glass {
+  background:
+    var(--hud-line) top / 100% 1px no-repeat,
+    linear-gradient(150deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px -28px rgba(0, 0, 0, 0.8);
+}
+.glass.lift:hover, article:hover {
+  border-color: rgba(255, 77, 148, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 77, 148, 0.25), 0 22px 50px -24px rgba(255, 77, 148, 0.6);
+}
+
+/* esports buttons: chamfered corners, condensed caps */
+button.bg-purple-600,
+a.bg-purple-600,
+a[class*='from-purple-500'][class*='to-purple-600'],
+button[class*='from-purple-600'][class*='to-fuchsia-600'] {
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  border-radius: 4px;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 1.06em;
+}
+
+/* inputs glow cyan when focused */
+input:focus, select:focus, textarea:focus {
+  box-shadow: 0 0 0 3px rgba(63, 216, 255, 0.18), 0 0 18px -4px rgba(63, 216, 255, 0.55);
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(255, 77, 148, 0.55), rgba(139, 92, 246, 0.55));
+}
+
+.theme-toggle:hover { box-shadow: 0 0 18px -4px var(--neon-pink); }
+
+/* ---------- photo banners ---------- */
+.game-photo { isolation: isolate; }
+.game-photo::before,
+.game-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.game-photo::before {
+  background: var(--photo) center / cover no-repeat;
+  opacity: 0.55;
+  mix-blend-mode: luminosity;
+}
+.game-photo::after {
+  background: var(--photo-shade, linear-gradient(to top, rgba(11, 6, 22, 0.7), rgba(11, 6, 22, 0.05) 70%));
+}
+.game-photo.photo-wide::after {
+  --photo-shade: linear-gradient(90deg, rgba(20, 8, 45, 0.92) 0%, rgba(20, 8, 45, 0.6) 50%, rgba(20, 8, 45, 0.15) 100%);
+}
+.game-photo.photo-full::before { opacity: 0.7; }
+
+.photo-arena { --photo: var(--photo-arena); }
+.photo-stadium { --photo: var(--photo-stadium); }
+.photo-cafe { --photo: var(--photo-cafe); }
+.photo-squad { --photo: var(--photo-squad); }
+.photo-setup { --photo: var(--photo-setup); }
+.photo-headsets { --photo: var(--photo-headsets); }
+.photo-room { --photo: var(--photo-room); }
+
+/* full-width photo behind the landing hero */
+.hero-photo {
+  background:
+    linear-gradient(90deg, #0b0616 0%, rgba(11, 6, 22, 0.75) 40%, rgba(11, 6, 22, 0.35) 100%),
+    var(--photo-hero) center / cover no-repeat;
+  opacity: 0.9;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+
+/* =====================================================================
+   LIGHT THEME
+   White and the gray/purple text shades are Tailwind variables, so
+   swapping them turns white text into ink and white overlays into
+   soft gray tints across every page.
+   ===================================================================== */
+[data-theme='light'] {
+  color-scheme: light;
+  color: #1b1233;
+  background: #f4f0ff;
+
+  --color-white: #1b1233;
+  --color-gray-50: #120b26;
+  --color-gray-100: #1f1738;
+  --color-gray-200: #2b2249;
+  --color-gray-300: #3b305f;
+  --color-gray-400: #544a78;
+  --color-gray-500: #6b628e;
+  --color-gray-600: #8a83a8;
+  --color-gray-700: #b2abcf;
+  --color-gray-800: #d8d2ec;
+  --color-gray-900: #ebe6f7;
+  --color-gray-950: #f5f2fc;
+  --color-purple-50: #4a0a2b;
+  --color-purple-100: #750f42;
+  --color-purple-200: #96134f;
+  --color-purple-300: #b3175c;
+  --color-purple-400: #d01f6b;
+  --hud-line: linear-gradient(90deg, transparent, rgba(229, 40, 122, 0.55), rgba(8, 145, 178, 0.55), transparent);
+}
+
+/* Dark islands stay dark in light mode: photo banners, solid buttons,
+   gradient chips and anything on a black overlay. */
+[data-theme='light'] :is(
+  [class*='from-[#']:not([class*='to-transparent']),
+  .game-photo, .hero-photo,
+  .bg-purple-600, .bg-purple-500, .bg-purple-400,
+  [class*='from-purple-']:not([class*='from-purple-500/']),
+  [class*='from-violet-'],
+  .bg-green-600, .bg-green-500, .bg-emerald-500, .bg-emerald-600,
+  .bg-red-600, .bg-red-500,
+  [class*='bg-black/'], [class~='bg-[#0d0620]'],
+  .keep-dark
+) {
+  color-scheme: dark;
+  --color-white: #ffffff;
+  --color-gray-50: #f7f4ff;
+  --color-gray-100: #ede8fb;
+  --color-gray-200: #e3dcf7;
+  --color-gray-300: #d6cdf0;
+  --color-gray-400: #c2b8e2;
+  --color-gray-500: #a99fcc;
+  --color-gray-600: #8f85b3;
+  --color-gray-700: #5f5585;
+  --color-gray-800: #3a2e63;
+  --color-gray-900: #241547;
+  --color-gray-950: #170a31;
+  --color-purple-50: #fff1f7;
+  --color-purple-100: #ffe0ee;
+  --color-purple-200: #ffc2dd;
+  --color-purple-300: #ff9cc7;
+  --color-purple-400: #ff74b0;
+}
+
+/* Text that only inherits its colour turns white again inside dark islands.
+   In the base layer so any text-* utility on the element still wins. */
+@layer base {
+  [data-theme='light'] :is(
+    [class*='from-[#']:not([class*='to-transparent']),
+    .game-photo,
+    [class*='bg-black/'], [class~='bg-[#0d0620]'],
+    .keep-dark
+  ) {
+    color: #ffffff;
+  }
+}
+
+[data-theme='light'] body {
+  color: #1b1233;
+  background:
+    radial-gradient(900px 560px at 92% -6%, rgba(255, 77, 148, 0.16), transparent 62%),
+    radial-gradient(800px 700px at -8% 60%, rgba(139, 92, 246, 0.16), transparent 62%),
+    radial-gradient(700px 500px at 60% 112%, rgba(63, 216, 255, 0.14), transparent 60%),
+    #f4f0ff;
+  background-attachment: fixed;
+}
+[data-theme='light'] body::before {
+  background:
+    linear-gradient(rgba(91, 33, 182, 0.06) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(91, 33, 182, 0.06) 1px, transparent 1px) 0 0 / 56px 56px;
+}
+
+[data-theme='light'] h1,
+[data-theme='light'] h2 { text-shadow: none; }
+[data-theme='light'] :is([class*='from-[#'], .game-photo) :is(h1, h2) {
+  text-shadow: 0 0 22px rgba(255, 77, 148, 0.3);
+}
+
+[data-theme='light'] .glass {
+  background:
+    var(--hud-line) top / 100% 1px no-repeat,
+    linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.78));
+  border-color: rgba(27, 18, 51, 0.1);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 16px 40px -26px rgba(76, 29, 149, 0.45);
+}
+
+[data-theme='light'] .score-text {
+  background: linear-gradient(180deg, #1b1233 30%, #e5287a);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+[data-theme='light'] ::selection { background: rgba(229, 40, 122, 0.25); }
+[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(229, 40, 122, 0.45), rgba(139, 92, 246, 0.45));
+}
+
+/* hard-coded dark surfaces -> light surfaces (outside dark islands) */
+[data-theme='light'] :is(
+  [class~='bg-[#170a31]/80'], [class~='bg-[#170a31]/90'], [class~='bg-[#170a31]'],
+  [class~='bg-[#26124d]'], [class~='bg-[#1a0d2d]'], [class~='bg-[#1d0e3b]'], [class~='bg-[#14072b]']
+):not(:is([class*='from-[#'], .game-photo, .keep-dark) *) {
+  background-color: #ffffff;
+}
+[data-theme='light'] :is([class~='bg-[#170a31]/75'], [class~='bg-[#14072b]/95']) {
+  background-color: rgba(255, 255, 255, 0.82);
+}
+[data-theme='light'] [class~='bg-[#10071f]'] { background-color: transparent; }
+[data-theme='light'] :is([class~='bg-[#0b0418]/85'], [class~='bg-[#0b0418]/80'], [class~='bg-[#0b0418]/90']) {
+  background-color: rgba(30, 18, 60, 0.45);
+}
+[data-theme='light'] [class~='border-[#1C0F3D]'] { border-color: #ffffff; }
+[data-theme='light'] [class*='ring-[#1a0d2d]'] { --tw-ring-color: #ffffff; }
+
+/* status text colours need more contrast on white */
+[data-theme='light'] :not(:is([class*='from-[#'], .game-photo, .keep-dark) *) {
+  &:is(.text-green-200, .text-green-300, .text-green-400) { color: #15803d; }
+  &:is(.text-emerald-200, .text-emerald-300, .text-emerald-400) { color: #047857; }
+  &:is(.text-red-200, .text-red-300, .text-red-400) { color: #dc2626; }
+  &:is(.text-yellow-200, .text-yellow-300, .text-yellow-400, .text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400) { color: #a16207; }
+  &[class~='text-amber-100/70'] { color: rgba(161, 98, 7, 0.8); }
+  &:is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400) { color: #0e7490; }
+  &:is(.text-blue-300, .text-blue-400) { color: #1d4ed8; }
+  &:is(.text-violet-200, .text-violet-300, .text-violet-400) { color: #6d28d9; }
+  &:is(.text-orange-200, .text-orange-300, .text-orange-400) { color: #c2410c; }
+}
+
+/* landing hero photo is softer in light mode */
+[data-theme='light'] .hero-photo {
+  background:
+    linear-gradient(90deg, #f4f0ff 0%, rgba(244, 240, 255, 0.85) 42%, rgba(244, 240, 255, 0.35) 100%),
+    var(--photo-hero) center / cover no-repeat;
+}
+
+[data-theme='light'] input:focus,
+[data-theme='light'] select:focus,
+[data-theme='light'] textarea:focus {
+  box-shadow: 0 0 0 3px rgba(229, 40, 122, 0.15);
+}

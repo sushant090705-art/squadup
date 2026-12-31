@@ -39,7 +39,7 @@ function SquadCard({
   return (
     <article className="glass overflow-hidden rounded-2xl transition hover:border-purple-400/50">
       {/* banner */}
-      <div className="relative h-28 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
+      <div className="game-photo photo-squad relative h-28 overflow-hidden bg-gradient-to-br from-[#5A2A9A] via-[#2A1650] to-[#1A0C38]">
         <div
           className="absolute inset-0"
           style={{ background: `radial-gradient(circle at 70% 40%, ${accent}55, transparent 60%)` }}

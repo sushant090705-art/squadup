@@ -117,7 +117,7 @@ function ScrimLeaderboard() {
           </div>
         ) : (
           <>
-            <section className="relative overflow-hidden rounded-3xl border border-purple-300/20 bg-gradient-to-br from-[#51258a] via-[#281344] to-[#160b2b] p-6 sm:p-8">
+            <section className="game-photo photo-stadium photo-wide relative overflow-hidden rounded-3xl border border-purple-300/20 bg-gradient-to-br from-[#51258a] via-[#281344] to-[#160b2b] p-6 sm:p-8">
               <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-purple-400/20 blur-3xl" />
               <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-fuchsia-500/10 blur-3xl" />
               <div className="relative">

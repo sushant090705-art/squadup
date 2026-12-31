@@ -3,6 +3,7 @@ import {
   Routes,
   Route,
   Navigate,
+  useLocation,
 } from 'react-router-dom';
 
 import Register from './pages/Register';
@@ -13,10 +14,19 @@ import ScrimLeaderboard from './pages/ScrimLeaderboard';
 import LandingPage from './pages/LandingPage';
 
 import ProtectedRoute from './components/ProtectedRoute';
+import ThemeToggle from './components/ThemeToggle';
+
+// Landing and Dashboard have the toggle in their own header.
+function FloatingThemeToggle() {
+  const { pathname } = useLocation();
+  if (pathname === '/' || pathname === '/dashboard') return null;
+  return <ThemeToggle floating />;
+}
 
 function App() {
   return (
     <BrowserRouter>
+      <FloatingThemeToggle />
       <Routes>
         <Route path="/" element={<LandingPage />} />
 
