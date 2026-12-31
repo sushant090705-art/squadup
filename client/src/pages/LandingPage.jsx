@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight, Gamepad2, Menu, X, Users, ShieldCheck, Search, CalendarDays,
   ClipboardList, Trophy, KeyRound, Lock, Timer, CheckCircle2, Zap, Swords,
-  UserRound, Sparkles, BarChart3,
+  UserRound, Sparkles, BarChart3, Code2,
 } from 'lucide-react';
 import landingImages from './landingImages';
 import Operator from '../components/art/Operator';
@@ -41,6 +41,11 @@ const GAMES = [
   { name: 'BGMI', tag: 'Battle royale', text: 'Squad up for classic drops, zone fights and custom-room scrims.', Scene: BattleRoyaleScene, variant: 1, color: '#FF4D94', chips: ['Solo', 'Duo', 'Squad'] },
   { name: 'Free Fire', tag: 'Fast survival', text: 'Quick matches, tight rotations and rush-style teamplay.', Scene: SurvivalScene, variant: 3, color: '#FF8A3D', chips: ['Rusher', 'Support', 'Sniper'] },
   { name: 'COD Mobile', tag: 'Tactical shooter', text: 'Sharp aim, clean callouts and squads that move as one.', Scene: TacticalScene, variant: 2, color: '#22D3EE', chips: ['Fragger', 'IGL', 'Flex'] },
+];
+
+const DEVELOPERS = [
+  { name: 'Vaibhav', photo: '/team/vaibhav.jpg' },
+  { name: 'Sushant Verma', photo: '/team/sushant.jpg' },
 ];
 
 const MARQUEE = ['BGMI', 'FREE FIRE', 'COD MOBILE', 'SCRIMS', 'SQUADS', 'PLAYER PROFILES', 'LEADERBOARDS', 'ROOM ID & PASSWORD'];
@@ -99,7 +104,7 @@ export default function LandingPage() {
     return () => clearInterval(t);
   }, [paused]);
 
-  const nav = [['Features', '#features'], ['Product', '#product'], ['Room ID', '#room'], ['How it works', '#how']];
+  const nav = [['Features', '#features'], ['Product', '#product'], ['Room ID', '#room'], ['How it works', '#how'], ['About', '#about']];
   const btnMain = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 px-6 py-3.5 text-sm font-bold text-white shadow-[0_12px_32px_-10px_rgba(255,77,148,0.8)] transition hover:-translate-y-0.5 hover:brightness-110';
   const btnGhost = 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-6 py-3.5 text-sm font-bold text-white transition hover:-translate-y-0.5 hover:border-purple-400/70 hover:bg-white/10';
 
@@ -341,6 +346,31 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* ABOUT */}
+        <section id="about" className="relative z-10 mx-auto max-w-7xl scroll-mt-20 px-4 pt-20 sm:px-6">
+          <SectionHead kicker="About" text="SquadUp is built for mobile esports players who want to find teammates, run scrims and track results in one place.">
+            Developed <span className="text-purple-400">by</span>
+          </SectionHead>
+          <div className="mx-auto grid max-w-3xl gap-6 sm:grid-cols-2">
+            {DEVELOPERS.map(({ name, photo }, i) => (
+              <Reveal key={name} delay={i * 120}>
+                <div className="group overflow-hidden rounded-3xl border border-white/10 bg-white/[0.06] transition duration-300 hover:-translate-y-1.5 hover:border-purple-400/60 hover:shadow-[0_24px_60px_-24px_rgba(255,77,148,0.6)]">
+                  <div className="aspect-[4/5] overflow-hidden">
+                    <img src={photo} alt={name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 p-5">
+                    <div>
+                      <h3 className="text-2xl text-white">{name}</h3>
+                      <p className="mt-0.5 text-sm text-gray-400">Developer</p>
+                    </div>
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-purple-500 to-violet-500 shadow-[0_0_24px_rgba(255,77,148,0.4)]"><Code2 size={20} /></span>
+                  </div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
         {/* CTA */}
         <section className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6">
           <Reveal>
@@ -372,10 +402,11 @@ export default function LandingPage() {
               <a href="#features" className="hover:text-purple-300">Features</a>
               <a href="#product" className="hover:text-purple-300">Product</a>
               <a href="#how" className="hover:text-purple-300">How it works</a>
+              <a href="#about" className="hover:text-purple-300">About</a>
               <Link to="/login" className="hover:text-purple-300">Login</Link>
               <Link to="/register" className="hover:text-purple-300">Register</Link>
             </div>
-            <span className="text-xs text-gray-400">© {new Date().getFullYear()} SquadUp · Game names belong to their respective owners.</span>
+            <span className="text-xs text-gray-400">© {new Date().getFullYear()} SquadUp · Developed by Vaibhav &amp; Sushant Verma · Game names belong to their respective owners.</span>
           </div>
         </footer>
       </div>
