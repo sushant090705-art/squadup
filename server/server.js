@@ -7,6 +7,7 @@ const connectDB = require('./config/db');
 const initChatSocket = require('./socket');
 const { startScrimReminders } = require('./utils/scrimReminders');
 const { backfillScrimNumbers } = require('./utils/scrimNumber');
+const { startKeepAlive } = require('./utils/keepAlive');
 
 const PORT = Number(process.env.PORT) || 5000;
 
@@ -28,6 +29,7 @@ async function startServer() {
     const httpServer = http.createServer(app);
     initChatSocket(httpServer);
     startScrimReminders();
+    startKeepAlive();
 
     httpServer.listen(PORT, () => {
       console.log(`SquadUp API running on http://localhost:${PORT}`);
