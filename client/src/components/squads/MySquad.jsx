@@ -19,6 +19,7 @@ import {
 import Operator from '../art/Operator';
 import Avatar from '../media/Avatar';
 import ImageUploadControl from '../media/ImageUploadControl';
+import ChatPanel from '../chat/ChatPanel';
 import { uploadSquadLogo, removeSquadLogo } from '../../services/uploadService';
 
 const API_BASE_URL =
@@ -1005,6 +1006,13 @@ function MySquad() {
                     })}
                   </div>
                 )}
+
+                <ChatPanel
+                  roomType="SQUAD"
+                  roomId={squad._id}
+                  title="Squad Chat"
+                  subtitle="Only squad members can see these messages"
+                />
               </div>
 
               {isOwner && isEditing && (

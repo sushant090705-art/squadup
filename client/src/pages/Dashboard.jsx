@@ -28,6 +28,8 @@ import MySquad from '../components/squads/MySquad';
 import MyRegistrations from '../components/scrims/MyRegistrations';
 import ScrimResults from '../components/scrims/ScrimResults';
 import ScrimMatchControl from '../components/scrims/ScrimMatchControl';
+import ChatPanel from '../components/chat/ChatPanel';
+import { disconnectChatSocket } from '../services/chatService';
 import Operator from '../components/art/Operator';
 import Avatar from '../components/media/Avatar';
 import {
@@ -175,6 +177,7 @@ function Dashboard() {
   });
 
   function handleLogout() {
+    disconnectChatSocket();
     localStorage.removeItem('squadup_token');
     localStorage.removeItem('squadup_user');
     navigate('/login', { replace: true });
@@ -1488,6 +1491,15 @@ function Dashboard() {
                         {!['CANCELLED', 'COMPLETED'].includes(status) && <button disabled={hostBusy} onClick={() => handleScrimStatus('CANCELLED')} className="rounded-lg border border-yellow-400/40 px-3 py-2 text-xs font-bold text-yellow-300 hover:bg-yellow-500/10 disabled:opacity-50">Cancel Scrim</button>}
                       </div>
                     </div>
+                  )}
+
+                  {(isCreator || myRegs.some((reg) => ['PENDING', 'CONFIRMED', 'WAITLISTED'].includes(reg.status))) && (
+                    <ChatPanel
+                      roomType="SCRIM"
+                      roomId={selectedScrim._id}
+                      title="Scrim Lobby Chat"
+                      subtitle="Host and registered teams"
+                    />
                   )}
 
                   <ScrimMatchControl
