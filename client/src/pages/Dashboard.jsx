@@ -34,6 +34,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import NotificationBell from '../components/NotificationBell';
 import Rankings from '../components/stats/Rankings';
 import InstallAppButton from '../components/InstallAppButton';
+import ShareButtons from '../components/ShareButtons';
 import { getCurrentUser } from '../services/authService';
 import { updateStoredUser } from '../services/uploadService';
 import { disconnectChatSocket } from '../services/chatService';
@@ -1493,6 +1494,12 @@ function Dashboard() {
               </div>
               <button onClick={() => setSelectedScrim(null)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={20} /></button>
             </div>
+            {selectedScrim.status !== 'CANCELLED' && (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-gray-400">Share scrim:</span>
+                <ShareButtons kind="scrim" compact scrimId={selectedScrim._id} title={selectedScrim.title} />
+              </div>
+            )}
             {selectedScrim.description && <p className="mt-4 text-sm leading-6 text-gray-300">{selectedScrim.description}</p>}
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-white/[0.07] p-4 text-xs text-gray-300">
               <p>Starts: <span className="text-white">{new Date(selectedScrim.startsAt).toLocaleString()}</span></p>

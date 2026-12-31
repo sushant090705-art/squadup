@@ -291,7 +291,7 @@ function Login() {
               New to SquadUp?
 
               <Link
-                to="/register"
+                to={safeNext(window.location.search) ? `/register?next=${encodeURIComponent(safeNext(window.location.search))}` : '/register'}
                 className="ml-2 font-bold text-purple-300 hover:text-purple-200"
               >
                 Create Account
