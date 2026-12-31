@@ -1,0 +1,122 @@
+const jwt = require('jsonwebtoken');
+const { Server } = require('socket.io');
+
+const User = require('./models/User');
+const ChatMessage = require('./models/ChatMessage');
+const allowedOrigins = require('./config/allowedOrigins');
+const {
+  normalizeRoom,
+  roomKey,
+  canAccessRoom,
+  serializeMessage
+} = require('./utils/chatAccess');
+
+const { CHAT_MESSAGE_MAX_LENGTH } = ChatMessage;
+
+// Simple per-connection flood control.
+const SEND_WINDOW_MS = 10 * 1000;
+const SEND_LIMIT = 8;
+
+function reply(ack, payload) {
+  if (typeof ack === 'function') ack(payload);
+}
+
+function initChatSocket(httpServer) {
+  const io = new Server(httpServer, {
+    cors: { origin: allowedOrigins },
+    maxHttpBufferSize: 16 * 1024
+  });
+
+  // Same JWT as the REST API, sent as `auth: { token }`.
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      if (!token) return next(new Error('Authentication required.'));
+
+      const payload = jwt.verify(token, process.env.JWT_SECRET);
+      const user = await User.findById(payload.sub).select('username avatar');
+      if (!user) return next(new Error('User account not found.'));
+
+      socket.data.user = user;
+      return next();
+    } catch {
+      return next(new Error('Invalid or expired token.'));
+    }
+  });
+
+  io.on('connection', (socket) => {
+    const user = socket.data.user;
+    const sentAt = [];
+
+    socket.on('chat:join', async (data, ack) => {
+      try {
+        const room = normalizeRoom(data?.roomType, data?.roomId);
+        if (!room) return reply(ack, { ok: false, message: 'Invalid chat room.' });
+
+        if (!(await canAccessRoom(user._id, room))) {
+          return reply(ack, { ok: false, message: 'You do not have access to this chat.' });
+        }
+
+        await socket.join(roomKey(room));
+        return reply(ack, { ok: true });
+      } catch (error) {
+        console.error('chat:join failed:', error.message);
+        return reply(ack, { ok: false, message: 'Could not join chat.' });
+      }
+    });
+
+    socket.on('chat:leave', async (data) => {
+      const room = normalizeRoom(data?.roomType, data?.roomId);
+      if (room) await socket.leave(roomKey(room));
+    });
+
+    socket.on('chat:send', async (data, ack) => {
+      try {
+        const room = normalizeRoom(data?.roomType, data?.roomId);
+        if (!room) return reply(ack, { ok: false, message: 'Invalid chat room.' });
+
+        const text = String(data?.text || '').trim();
+        if (!text) return reply(ack, { ok: false, message: 'Message is empty.' });
+        if (text.length > CHAT_MESSAGE_MAX_LENGTH) {
+          return reply(ack, {
+            ok: false,
+            message: `Message is too long (max ${CHAT_MESSAGE_MAX_LENGTH} characters).`
+          });
+        }
+
+        const now = Date.now();
+        while (sentAt.length && now - sentAt[0] > SEND_WINDOW_MS) sentAt.shift();
+        if (sentAt.length >= SEND_LIMIT) {
+          return reply(ack, { ok: false, message: 'Slow down a little before sending more.' });
+        }
+
+        // Re-check on every send: the user may have left the squad or scrim.
+        if (!(await canAccessRoom(user._id, room))) {
+          await socket.leave(roomKey(room));
+          return reply(ack, { ok: false, message: 'You do not have access to this chat.' });
+        }
+
+        sentAt.push(now);
+
+        const message = await ChatMessage.create({
+          roomType: room.roomType,
+          roomId: room.roomId,
+          sender: user._id,
+          text
+        });
+        message.sender = user;
+
+        const payload = serializeMessage(message);
+        io.to(roomKey(room)).emit('chat:message', payload);
+        return reply(ack, { ok: true, message: payload });
+      } catch (error) {
+        console.error('chat:send failed:', error.message);
+        return reply(ack, { ok: false, message: 'Message could not be sent.' });
+      }
+    });
+  });
+
+  return io;
+}
+
+module.exports = initChatSocket;

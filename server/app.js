@@ -8,6 +8,7 @@ const playerProfileRoutes = require('./routes/playerProfileRoutes');
 const squadRoutes = require('./routes/squadRoutes');
 const scrimRoutes = require('./routes/scrimRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 
 const {
   notFound,
@@ -23,6 +24,7 @@ const requiredMiddleware = {
   squadRoutes,
   scrimRoutes,
   uploadRoutes,
+  chatRoutes,
   notFound,
   errorHandler
 };
@@ -35,13 +37,7 @@ for (const [name, middleware] of Object.entries(requiredMiddleware)) {
   }
 }
 
-const allowedOrigins = (
-  process.env.CLIENT_URL ||
-  'http://localhost:5173,http://localhost:3000'
-)
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = require('./config/allowedOrigins');
 
 // Set TRUST_PROXY=1 when running behind a reverse proxy (Render, Railway, Nginx...)
 // so rate limiting sees the real client IP.
@@ -103,6 +99,7 @@ app.use('/api/player-profile', playerProfileRoutes);
 app.use('/api/squads', squadRoutes);
 app.use('/api/scrims', scrimRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/chat', chatRoutes);
 
 // 404 and error handling
 app.use(notFound);

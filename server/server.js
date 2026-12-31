@@ -1,7 +1,10 @@
 require('dotenv').config();
 
+const http = require('http');
+
 const app = require('./app');
 const connectDB = require('./config/db');
+const initChatSocket = require('./socket');
 const { backfillScrimNumbers } = require('./utils/scrimNumber');
 
 const PORT = Number(process.env.PORT) || 5000;
@@ -20,7 +23,11 @@ async function startServer() {
       console.error('Scrim number backfill failed:', error.message);
     }
 
-    app.listen(PORT, () => {
+    // Express and the Socket.IO chat share one HTTP server and port.
+    const httpServer = http.createServer(app);
+    initChatSocket(httpServer);
+
+    httpServer.listen(PORT, () => {
       console.log(`SquadUp API running on http://localhost:${PORT}`);
       console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
     });
