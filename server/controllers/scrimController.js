@@ -305,7 +305,7 @@ const getAllScrims = async (req, res) => {
 
     const [scrims, totalScrims] = await Promise.all([
       Scrim.find(filter)
-        .populate('createdBy', 'username')
+        .populate('createdBy', 'username avatar')
         .sort({
           startsAt: 1,
           createdAt: -1
@@ -358,7 +358,7 @@ const getScrimById = async (req, res) => {
     }
 
     const scrim = await Scrim.findById(id)
-      .populate('createdBy', 'username')
+      .populate('createdBy', 'username avatar')
       .lean();
 
     if (!scrim) {
@@ -485,7 +485,7 @@ const updateScrim = async (req, res) => {
     }
 
     await scrim.save();
-    await scrim.populate('createdBy', 'username');
+    await scrim.populate('createdBy', 'username avatar');
 
     return res.status(200).json({
       success: true,
@@ -569,7 +569,7 @@ const updateScrimStatus = async (req, res) => {
 
     scrim.status = status;
     await scrim.save();
-    await scrim.populate('createdBy', 'username');
+    await scrim.populate('createdBy', 'username avatar');
 
     return res.status(200).json({
       success: true,

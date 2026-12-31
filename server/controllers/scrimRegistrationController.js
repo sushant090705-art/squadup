@@ -646,10 +646,10 @@ const getScrimRegistrations = async (req, res) => {
     }
 
     const registrations = await ScrimRegistration.find(filter)
-      .populate('players', 'username')
-      .populate('squad', 'squadName')
-      .populate('registeredBy', 'username')
-      .populate('teamLeader', 'username')
+      .populate('players', 'username avatar')
+      .populate('squad', 'squadName logo')
+      .populate('registeredBy', 'username avatar')
+      .populate('teamLeader', 'username avatar')
       .sort({
         status: 1,
         slotNumber: 1,
@@ -1045,8 +1045,8 @@ const getMyRegistrations = async (req, res) => {
           select: 'username'
         }
       })
-      .populate('squad', 'squadName')
-      .populate('teamLeader', 'username')
+      .populate('squad', 'squadName logo')
+      .populate('teamLeader', 'username avatar')
       .sort({ updatedAt: -1 })
       .limit(50)
       .lean();

@@ -194,12 +194,19 @@ exports.getAllPlayers = async (req, res, next) => {
 
     const totalPlayers = await PlayerProfile.countDocuments(filter);
 
-    const players = await PlayerProfile.find(filter)
-      .select('-user -__v')
+    const profiles = await PlayerProfile.find(filter)
+      .select('-__v')
+      .populate('user', 'avatar')
       .sort({ createdAt: -1 })
       .skip((currentPage - 1) * pageLimit)
       .limit(pageLimit)
       .lean();
+
+    // Keep the user reference private; expose only the photo URL.
+    const players = profiles.map(({ user, ...profile }) => ({
+      ...profile,
+      avatarUrl: user?.avatar?.url || null
+    }));
 
     return res.status(200).json({
       success: true,

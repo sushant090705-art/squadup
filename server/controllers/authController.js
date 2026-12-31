@@ -15,6 +15,7 @@ function publicUser(user) {
     id: user._id,
     username: user.username,
     email: user.email,
+    avatarUrl: user.avatar?.url || null,
     createdAt: user.createdAt
   };
 }

@@ -2,7 +2,10 @@
 const express = require('express');
 const router = express.Router();
 
+const rateLimit = require('express-rate-limit');
+
 const protect = require('../middleware/auth');
+const { resultScreenshots } = require('../middleware/upload');
 
 const {
   createScrim,
@@ -26,6 +29,19 @@ const {
   getLeaderboard,
   saveResults
 } = require('../controllers/scrimResultsController');
+
+const {
+  extractResultsFromScreenshots
+} = require('../controllers/resultExtractionController');
+
+// Reading screenshots calls a paid AI API, so keep it modest.
+const extractLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many screenshot uploads. Please wait a few minutes.' }
+});
 
 const {
   setRoomCredentials,
@@ -76,5 +92,14 @@ router.patch(
 
 // Host submits final match results
 router.put('/:id/results', protect, saveResults);
+
+// Host uploads result screenshots; values are read automatically
+router.post(
+  '/:id/results/extract',
+  protect,
+  extractLimiter,
+  resultScreenshots,
+  extractResultsFromScreenshots
+);
 
 module.exports = router;

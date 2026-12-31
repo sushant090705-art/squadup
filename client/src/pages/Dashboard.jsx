@@ -29,6 +29,7 @@ import MyRegistrations from '../components/scrims/MyRegistrations';
 import ScrimResults from '../components/scrims/ScrimResults';
 import ScrimMatchControl from '../components/scrims/ScrimMatchControl';
 import Operator from '../components/art/Operator';
+import Avatar from '../components/media/Avatar';
 import {
   getScrims,
   createScrim,
@@ -90,6 +91,14 @@ const ROLE_VARIANT = {
   IGL: 1,
   Fragger: 2,
 };
+
+function getStoredAvatarUrl() {
+  try {
+    return JSON.parse(localStorage.getItem('squadup_user') || '{}').avatarUrl || null;
+  } catch {
+    return null;
+  }
+}
 
 function getStoredUserName() {
   try {
@@ -735,6 +744,7 @@ function Dashboard() {
   }
 
   const userName = getStoredUserName();
+  const userAvatarUrl = getStoredAvatarUrl();
 
   return (
     <div className="min-h-screen text-white">
@@ -906,9 +916,7 @@ function Dashboard() {
             </button>
 
             <div className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-2 py-2 md:px-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-violet-500 text-sm font-black text-white">
-                {userName.slice(0, 1).toUpperCase()}
-              </div>
+              <Avatar src={userAvatarUrl} name={userName} size={32} maxInitials={1} />
               <span className="hidden max-w-[120px] truncate text-sm font-semibold sm:block">{userName}</span>
               <ChevronDown size={15} className="text-gray-400" />
             </div>
@@ -1557,11 +1565,14 @@ function Dashboard() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between">
-              <div>
+              <div className="flex items-center gap-4">
+                <Avatar src={selectedPlayer.avatarUrl} name={selectedPlayer.displayName} size={64} className="border-2 border-white/25" />
+                <div>
                 <h2 className="text-4xl">{selectedPlayer.displayName}</h2>
                 <p className="mt-1 text-sm text-purple-300">
                   {selectedPlayer.region || 'Region not specified'}
                 </p>
+                </div>
               </div>
 
               <button
@@ -1660,9 +1671,18 @@ function PlayerCard({ player, onView }) {
       </div>
 
       <div className="p-5">
-        <div className="relative z-10 -mt-12 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-gradient-to-br from-purple-500 to-violet-600 text-base font-black text-white shadow-lg shadow-purple-950/50">
-          {initials}
-        </div>
+        {player.avatarUrl ? (
+          <Avatar
+            src={player.avatarUrl}
+            name={player.displayName}
+            size={56}
+            className="relative z-10 -mt-12 border-2 border-white/30 shadow-lg shadow-purple-950/50"
+          />
+        ) : (
+          <div className="relative z-10 -mt-12 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-white/30 bg-gradient-to-br from-purple-500 to-violet-600 text-base font-black text-white shadow-lg shadow-purple-950/50">
+            {initials}
+          </div>
+        )}
 
         <div className="mt-3 min-w-0">
           <h3 className="truncate text-2xl">{player.displayName}</h3>
@@ -1714,9 +1734,13 @@ function PlayerRow({ player, onView }) {
   return (
     <div className="flex items-center justify-between gap-3 py-4">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-500/25 text-xs font-black text-purple-100 ring-1 ring-white/15">
-          {(player.displayName || 'P').slice(0, 2).toUpperCase()}
-        </div>
+        <Avatar
+          src={player.avatarUrl}
+          name={player.displayName || 'P'}
+          size={44}
+          className="ring-1 ring-white/15"
+          fallbackClassName="bg-purple-500/25 text-purple-100"
+        />
 
         <div className="min-w-0">
           <p className="truncate text-sm font-bold">

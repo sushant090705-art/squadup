@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getScrimById, getScrimLeaderboard } from '../services/scrimServices';
+import Avatar from '../components/media/Avatar';
 
 function formatDate(value) {
   if (!value) return 'Date not set';
@@ -167,7 +168,11 @@ function ScrimLeaderboard() {
                   <section className="mt-6 overflow-hidden rounded-2xl border border-amber-300/25 bg-gradient-to-r from-amber-400/10 via-purple-500/10 to-transparent p-5 sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="flex items-center gap-4">
-                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-300 text-[#26133d]"><Crown size={28} /></div>
+                        {winner.logoUrl ? (
+                          <Avatar src={winner.logoUrl} name={winner.teamName} shape="square" size={56} className="ring-2 ring-amber-300" />
+                        ) : (
+                          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-300 text-[#26133d]"><Crown size={28} /></div>
+                        )}
                         <div className="min-w-0">
                           <p className="text-xs font-bold uppercase tracking-widest text-amber-200">Match winner</p>
                           <h2 className="mt-1 break-words text-2xl font-black text-white">{winner.teamName}</h2>
@@ -210,8 +215,22 @@ function ScrimLeaderboard() {
                                 <span className={`inline-flex h-9 min-w-9 items-center justify-center rounded-xl border px-2 font-black ${getRankStyle(rank)}`}>{rank}</span>
                               </td>
                               <td className="px-4 py-3.5">
-                                <p className="font-bold text-white">{row.teamName || 'Unknown team'}</p>
-                                {row.slotNumber ? <p className="mt-0.5 text-xs text-gray-500">Slot {row.slotNumber}</p> : null}
+                                <div className="flex items-center gap-3">
+                                  <Avatar src={row.logoUrl || (row.players?.length === 1 ? row.players[0].avatarUrl : null)} name={row.teamName || 'Team'} shape={row.logoUrl ? 'square' : 'circle'} size={36} maxInitials={2} />
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-white">{row.teamName || 'Unknown team'}</p>
+                                    <div className="mt-1 flex items-center gap-2">
+                                      {row.players?.length > 1 && (
+                                        <div className="flex -space-x-2">
+                                          {row.players.map((player) => (
+                                            <Avatar key={player._id || player.username} src={player.avatarUrl} name={player.username} size={20} className="ring-2 ring-[#1a0d2d]" />
+                                          ))}
+                                        </div>
+                                      )}
+                                      {row.slotNumber ? <p className="text-xs text-gray-500">Slot {row.slotNumber}</p> : null}
+                                    </div>
+                                  </div>
+                                </div>
                               </td>
                               <td className="px-4 py-3.5 text-center font-semibold text-gray-200">{row.placement}</td>
                               <td className="px-4 py-3.5 text-center font-semibold text-gray-200">{row.kills}</td>

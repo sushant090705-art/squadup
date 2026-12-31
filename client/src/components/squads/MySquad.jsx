@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 
 import Operator from '../art/Operator';
+import Avatar from '../media/Avatar';
+import ImageUploadControl from '../media/ImageUploadControl';
+import { uploadSquadLogo, removeSquadLogo } from '../../services/uploadService';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
@@ -76,6 +79,24 @@ function MySquad() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+
+  function setSquadLogo(squadId, logo) {
+    setSquads((current) =>
+      current.map((item) => (item._id === squadId ? { ...item, logo } : item))
+    );
+  }
+
+  async function handleLogoUpload(squad, file) {
+    const data = await uploadSquadLogo(squad._id, file, getToken());
+    setSquadLogo(squad._id, data.logo);
+    setFeedback(data.message || 'Squad logo updated.');
+  }
+
+  async function handleLogoRemove(squad) {
+    const data = await removeSquadLogo(squad._id, getToken());
+    setSquadLogo(squad._id, data.logo);
+    setFeedback(data.message || 'Squad logo removed.');
+  }
 
   const loadMySquads = useCallback(async () => {
     const token = getToken();
@@ -676,6 +697,29 @@ function MySquad() {
 
               <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
+                  {isOwner ? (
+                    <div className="relative z-10 -mt-14 mb-4">
+                      <ImageUploadControl
+                        src={squad.logo?.url}
+                        name={squad.squadName}
+                        shape="square"
+                        size={80}
+                        uploadLabel="Upload logo"
+                        changeLabel="Change logo"
+                        onUpload={(file) => handleLogoUpload(squad, file)}
+                        onRemove={() => handleLogoRemove(squad)}
+                      />
+                    </div>
+                  ) : (
+                    <Avatar
+                      src={squad.logo?.url}
+                      name={squad.squadName}
+                      shape="square"
+                      size={80}
+                      maxInitials={3}
+                      className="relative z-10 -mt-14 mb-4 border-2 border-white/30 shadow-lg shadow-purple-950/50"
+                    />
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-3xl text-white">
                       {squad.squadName}
@@ -834,9 +878,17 @@ function MySquad() {
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex min-w-0 items-start gap-3">
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-500/15 text-purple-300">
-                                <UserRound size={19} />
-                              </div>
+                              {memberUser.avatar?.url ? (
+                                <Avatar
+                                  src={memberUser.avatar.url}
+                                  name={displayName}
+                                  size={40}
+                                />
+                              ) : (
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-500/15 text-purple-300">
+                                  <UserRound size={19} />
+                                </div>
+                              )}
                               <div className="min-w-0">
                                 <p className="break-words font-semibold text-white">
                                   {displayName}

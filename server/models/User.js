@@ -24,6 +24,11 @@ const userSchema = new mongoose.Schema({
     required: true,
     minlength: 8,
     select: false
+  },
+  // Profile photo stored on Cloudinary
+  avatar: {
+    url: { type: String, default: null },
+    publicId: { type: String, default: null }
   }
 }, { timestamps: true });
 
