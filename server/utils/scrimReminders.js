@@ -18,7 +18,7 @@ async function sendDueReminders(now = new Date()) {
         startsAt: { $gt: now, $lte: windowEnd }
       },
       { $set: { reminderSentAt: now } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('title scrimNumber createdBy startsAt').lean();
 
     if (!scrim) break;

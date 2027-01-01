@@ -48,7 +48,7 @@ async function releaseRegistration({
   const sequenceUpdate = await Scrim.findOneAndUpdate(
     { _id: scrim._id },
     { $inc: { registrationSequence: 1 } },
-    { new: true, session }
+    { returnDocument: 'after', session }
   );
 
   if (!sequenceUpdate) {
@@ -78,7 +78,7 @@ async function releaseRegistration({
       }
     },
     { $inc: { confirmedSlots: -1 } },
-    { new: true, session }
+    { returnDocument: 'after', session }
   );
 
   if (!released) {
@@ -113,7 +113,7 @@ async function releaseRegistration({
       status: { $nin: TERMINAL_STATUSES }
     },
     { $inc: { confirmedSlots: 1 } },
-    { new: true, session }
+    { returnDocument: 'after', session }
   );
 
   if (!claimed) return null;
@@ -317,6 +317,12 @@ const registerForScrim = async (req, res) => {
         throw new Error('DUPLICATE_PLAYERS');
       }
 
+      // The host runs the lobby and enters results, so they can't play in
+      // it too (that would let one account farm leaderboard points).
+      if (uniquePlayerIds.has(String(scrim.createdBy))) {
+        throw new Error('HOST_CANNOT_PLAY');
+      }
+
       // Every player must have a profile for the scrim game.
       const profiles = await PlayerProfile.find({
         user: { $in: finalPlayerIds },
@@ -351,7 +357,7 @@ const registerForScrim = async (req, res) => {
           $inc: { registrationSequence: 1 }
         },
         {
-          new: true,
+          returnDocument: 'after',
           session
         }
       );
@@ -361,17 +367,16 @@ const registerForScrim = async (req, res) => {
       }
 
       // Prevent players from entering twice in the same scrim.
+      // A rejection bars the person who sent it, not a teammate they listed.
       const existingRegistration = await ScrimRegistration.findOne({
         scrim: scrim._id,
-        status: {
-          $in: [
-            'PENDING',
-            'CONFIRMED',
-            'WAITLISTED',
-            'REJECTED'
-          ]
-        },
-        players: { $in: finalPlayerIds }
+        $or: [
+          {
+            status: { $in: ['PENDING', 'CONFIRMED', 'WAITLISTED'] },
+            players: { $in: finalPlayerIds }
+          },
+          { status: 'REJECTED', registeredBy: userId }
+        ]
       }).session(session);
 
       if (existingRegistration) {
@@ -463,6 +468,10 @@ const registerForScrim = async (req, res) => {
         400,
         'Every player must have a profile for this game.'
       ],
+      HOST_CANNOT_PLAY: [
+        400,
+        'The scrim host cannot play in their own scrim.'
+      ],
       PLAYER_ALREADY_REGISTERED: [
         409,
         'One or more players are already registered for this scrim or were rejected by the host.'
@@ -531,15 +540,31 @@ const cancelRegistration = async (req, res) => {
         throw new Error('SCRIM_NOT_FOUND');
       }
 
-      const allowed =
+      const isHost = scrim.createdBy.equals(userId);
+      const isLeader =
         registration.registeredBy.equals(userId) ||
-        registration.players.some((player) =>
-          player.equals(userId)
-        ) ||
-        scrim.createdBy.equals(userId);
+        Boolean(registration.teamLeader?.equals(userId));
+      const isPlayer = registration.players.some((player) =>
+        player.equals(userId)
+      );
+
+      // Squad entries: only whoever registered, the team leader or the host.
+      // Other squad players (who may have left the squad) can't pull the team.
+      const allowed =
+        isHost ||
+        isLeader ||
+        (isPlayer && registration.entryType !== 'SQUAD');
 
       if (!allowed) {
-        throw new Error('NOT_REGISTRATION_OWNER');
+        throw new Error(isPlayer ? 'ONLY_LEADER_CAN_CANCEL' : 'NOT_REGISTRATION_OWNER');
+      }
+
+      // Once the scrim has started the entry is part of its results.
+      if (
+        TERMINAL_STATUSES.includes(scrim.status) ||
+        new Date() >= scrim.startsAt
+      ) {
+        throw new Error('SCRIM_ALREADY_STARTED');
       }
 
       if (
@@ -576,6 +601,14 @@ const cancelRegistration = async (req, res) => {
         NOT_REGISTRATION_OWNER: [
           403,
           'You cannot cancel another team registration.'
+        ],
+        ONLY_LEADER_CAN_CANCEL: [
+          403,
+          'Only the team leader can cancel this squad entry.'
+        ],
+        SCRIM_ALREADY_STARTED: [
+          400,
+          'This scrim has already started, so entries can no longer be cancelled.'
         ],
         REGISTRATION_ALREADY_CANCELLED: [
           400,
@@ -767,7 +800,7 @@ const reviewRegistration = async (req, res) => {
             }
           },
           { $inc: { confirmedSlots: 1 } },
-          { new: true, session }
+          { returnDocument: 'after', session }
         );
 
         if (!claimed) {
@@ -798,6 +831,14 @@ const reviewRegistration = async (req, res) => {
       }
 
       if (action === 'REJECT') {
+        // Rejecting after the start would quietly drop a team's results.
+        if (
+          TERMINAL_STATUSES.includes(scrim.status) ||
+          new Date() >= scrim.startsAt
+        ) {
+          throw new Error('SCRIM_ALREADY_STARTED');
+        }
+
         const promotedRegistration = await releaseRegistration({
           session,
           scrim,
@@ -872,6 +913,10 @@ const reviewRegistration = async (req, res) => {
         ALREADY_CONFIRMED: [
           400,
           'This registration is already confirmed.'
+        ],
+        SCRIM_ALREADY_STARTED: [
+          400,
+          'This scrim has already started, so teams can no longer be rejected.'
         ],
         SCRIM_FULL: [
           400,
@@ -954,7 +999,7 @@ const assignRegistrationSlot = async (req, res) => {
       const sequenceUpdate = await Scrim.findOneAndUpdate(
         { _id: scrim._id },
         { $inc: { registrationSequence: 1 } },
-        { new: true, session }
+        { returnDocument: 'after', session }
       );
 
       if (!sequenceUpdate) {

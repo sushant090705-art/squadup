@@ -73,7 +73,7 @@ async function setBan(userId, banned, reason) {
     ? { isBanned: true, banReason: String(reason || '').trim().slice(0, 300), bannedAt: new Date() }
     : { isBanned: false, banReason: '', bannedAt: null };
 
-  const user = await User.findByIdAndUpdate(userId, update, { new: true }).select('username email isBanned banReason');
+  const user = await User.findByIdAndUpdate(userId, update, { returnDocument: 'after' }).select('username email isBanned banReason');
   if (user && banned) disconnectUser(user._id);
   return user;
 }

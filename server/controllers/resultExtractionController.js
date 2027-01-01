@@ -21,6 +21,8 @@ const {
 const { readResultScreenshots } = require('../utils/resultScreenshotReader');
 const { buildRoster, fuzzyMatchTeam } = require('../utils/resultMatcher');
 
+const MAX_STORED_SCREENSHOTS = 30;
+
 const CONFIDENCE_ORDER = { high: 3, medium: 2, low: 1 };
 
 const READER_ERRORS = {
@@ -280,7 +282,8 @@ exports.extractResultsFromScreenshots = async (req, res) => {
     if (stored.length) {
       await Scrim.updateOne(
         { _id: scrim._id },
-        { $push: { resultScreenshots: { $each: stored } } }
+        // Keep only the latest screenshots so the list can't grow forever.
+        { $push: { resultScreenshots: { $each: stored, $slice: -MAX_STORED_SCREENSHOTS } } }
       );
     }
 

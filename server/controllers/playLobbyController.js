@@ -151,8 +151,11 @@ exports.listLobbies = async (req, res, next) => {
     // Lobbies the user hosts or joined are listed under /mine instead.
     filter.host = { $ne: req.user._id };
     filter.players = { $ne: req.user._id };
-    if (req.user.blockedUsers?.length) {
-      filter.host.$nin = req.user.blockedUsers;
+    // Hide lobbies of players the user blocked, and of hosts who blocked them.
+    const blockedMe = await User.find({ blockedUsers: req.user._id }).distinct('_id');
+    const hidden = [...(req.user.blockedUsers || []), ...blockedMe];
+    if (hidden.length) {
+      filter.host.$nin = hidden;
     }
 
     const lobbies = await PlayLobby.find(filter)
@@ -328,7 +331,7 @@ exports.joinLobby = async (req, res, next) => {
         $expr: { $lt: [{ $size: '$players' }, '$playersNeeded'] }
       },
       { $addToSet: { players: req.user._id } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updated) {
@@ -482,7 +485,7 @@ exports.uploadResults = async (req, res, next) => {
     const saved = await PlayLobby.findOneAndUpdate(
       { _id: lobby._id, [`results.${MAX_LOBBY_RESULTS - results.length}`]: { $exists: false } },
       { $push: { results: { $each: results } } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!saved) {
       results.forEach((result) => deleteImage(result.publicId));

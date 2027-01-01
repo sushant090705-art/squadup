@@ -137,15 +137,7 @@ exports.updateProfile = async (req, res, next) => {
 // Get all public player profiles with search and filters
 exports.getAllPlayers = async (req, res, next) => {
   try {
-    const {
-      search,
-      game,
-      role,
-      region,
-      preferredMode,
-      page = 1,
-      limit = 12
-    } = req.query;
+    const { page = 1, limit = 12 } = req.query;
 
     const currentPage = Math.max(parseInt(page, 10) || 1, 1);
     const pageLimit = Math.min(
@@ -154,6 +146,13 @@ exports.getAllPlayers = async (req, res, next) => {
     );
 
     const filter = {};
+    // Query values must be plain strings: ?role[$ne]=x would be a Mongo operator.
+    const text = (value) => (typeof value === 'string' ? value : '');
+    const search = text(req.query.search);
+    const game = text(req.query.game);
+    const role = text(req.query.role);
+    const region = text(req.query.region);
+    const preferredMode = text(req.query.preferredMode);
 
     // Search by display name, in-game name, or region
     if (search && search.trim()) {
@@ -202,9 +201,12 @@ exports.getAllPlayers = async (req, res, next) => {
       .limit(pageLimit)
       .lean();
 
-    // Keep the user reference private; expose only the photo URL.
+    // Keep in-game IDs private. The user's id is shared (it is public in
+    // chats anyway) because picking a Duo teammate needs it.
     const players = profiles.map(({ user, ...profile }) => ({
       ...profile,
+      games: (profile.games || []).map(({ playerId, ...gameInfo }) => gameInfo),
+      userId: user?._id || null,
       avatarUrl: user?.avatar?.url || null
     }));
 

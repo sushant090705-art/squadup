@@ -196,6 +196,9 @@ scrimRegistrationSchema.pre('validate', function () {
   }
 });
 
+// "My registrations", chat rooms and player stats look up by player.
+scrimRegistrationSchema.index({ players: 1, status: 1 });
+
 // Registration lookup and waitlist ordering
 scrimRegistrationSchema.index({
   scrim: 1,

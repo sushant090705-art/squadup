@@ -41,6 +41,14 @@ exports.createSquad = async (req, res) => {
       });
     }
 
+    // Same rule as joining: one squad per game.
+    if (await Squad.exists({ game, members: req.user._id })) {
+      return res.status(409).json({
+        success: false,
+        message: 'You are already in a squad for this game. Leave it before creating a new one.'
+      });
+    }
+
     const squad = await Squad.create({
       owner: req.user._id,
       squadName,
@@ -85,14 +93,13 @@ exports.createSquad = async (req, res) => {
 
 exports.getAllSquads = async (req, res) => {
   try {
-    const {
-      search,
-      game,
-      region,
-      status = 'OPEN',
-      page = 1,
-      limit = 12
-    } = req.query;
+    // Plain strings only: ?status[$ne]=x would become a Mongo operator.
+    const text = (value, fallback = '') => (typeof value === 'string' ? value : fallback);
+    const search = text(req.query.search);
+    const game = text(req.query.game);
+    const region = text(req.query.region);
+    const status = text(req.query.status, 'OPEN');
+    const { page = 1, limit = 12 } = req.query;
 
     const currentPage = Math.max(1, parseInt(page, 10) || 1);
     const pageLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 12));
@@ -673,7 +680,7 @@ exports.cancelJoinRequest = async (req, res) => {
         }
       },
       {
-        new: true
+        returnDocument: 'after'
       }
     );
 
@@ -1179,7 +1186,13 @@ exports.joinByInvite = async (req, res) => {
     return res.status(404).json({ success: false, message: 'This invite link is invalid or has expired.' });
   }
 
-  const squad = await Squad.findOne({ inviteCode: req.params.code }).select('_id').lean();
+  let squad;
+  try {
+    squad = await Squad.findOne({ inviteCode: req.params.code }).select('_id').lean();
+  } catch (error) {
+    console.error('Join By Invite Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error while opening invite.' });
+  }
   if (!squad) {
     return res.status(404).json({ success: false, message: 'This invite link is invalid or has expired.' });
   }

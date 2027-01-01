@@ -41,7 +41,9 @@ exports.register = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
     }
 
-    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
+    // Usernames are unique ignoring case, so "Admin" can't pose as "admin".
+    const existingUser = await User.findOne({ $or: [{ email }, { username }] })
+      .collation({ locale: 'en', strength: 2 });
     if (existingUser) {
       return res.status(409).json({ success: false, message: 'Email or username is already registered.' });
     }

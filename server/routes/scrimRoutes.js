@@ -35,13 +35,26 @@ const {
 } = require('../controllers/resultExtractionController');
 
 // Reading screenshots calls a paid AI API, so keep it modest.
-const extractLimiter = rateLimit({
+// Counted per player (not per IP) so one account can't run up the bill,
+// with a daily cap on top of the short one.
+const byUser = (req) => String(req.user._id);
+const extractBurstLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  keyGenerator: byUser,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { success: false, message: 'Too many screenshot uploads. Please wait a few minutes.' }
 });
+const extractDailyLimiter = rateLimit({
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: 60,
+  keyGenerator: byUser,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { success: false, message: 'Daily limit for reading screenshots reached. Enter results by hand or try tomorrow.' }
+});
+const extractLimiter = [extractBurstLimiter, extractDailyLimiter];
 
 const {
   setRoomCredentials,
