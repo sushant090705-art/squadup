@@ -14,6 +14,7 @@ const {
   removeSquadMember,
   leaveSquad,
   assignIGL,
+  transferOwnership,
   deleteSquad,
   getInviteLink,
   getSquadByInvite,
@@ -48,6 +49,7 @@ router.delete('/:id/leave', protect, leaveSquad);
 
 // IGL management route
 router.patch('/:id/igl', protect, assignIGL);
+router.patch('/:id/owner', protect, transferOwnership);
 
 // Join request routes
 router.post('/:id/join-requests', protect, requestToJoinSquad);

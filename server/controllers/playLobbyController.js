@@ -301,6 +301,31 @@ async function respondWithLobby(res, lobbyId, viewerId, message) {
   return res.status(200).json({ success: true, message, lobby: serialized });
 }
 
+// Someone who leaves can't rejoin the same lobby right away, so join/leave
+// loops can't spam the host with notifications. Kept in memory: a restart
+// simply forgets it, which is harmless.
+const REJOIN_COOLDOWN_MS = 2 * 60 * 1000;
+const recentLeaves = new Map();
+
+function rememberLeave(lobbyId, userId) {
+  const now = Date.now();
+  if (recentLeaves.size > 5000) {
+    for (const [key, at] of recentLeaves) {
+      if (now - at >= REJOIN_COOLDOWN_MS) recentLeaves.delete(key);
+    }
+  }
+  recentLeaves.set(`${lobbyId}:${userId}`, now);
+}
+
+function rejoinWaitMs(lobbyId, userId) {
+  const key = `${lobbyId}:${userId}`;
+  const at = recentLeaves.get(key);
+  if (!at) return 0;
+  const wait = REJOIN_COOLDOWN_MS - (Date.now() - at);
+  if (wait <= 0) recentLeaves.delete(key);
+  return Math.max(0, wait);
+}
+
 // @route POST /api/play/:id/join
 exports.joinLobby = async (req, res, next) => {
   try {
@@ -313,6 +338,15 @@ exports.joinLobby = async (req, res, next) => {
     }
     if (lobby.players.some((player) => sameId(player, req.user._id))) {
       return respondWithLobby(res, lobby._id, req.user._id, 'You already joined this lobby.');
+    }
+
+    const wait = rejoinWaitMs(lobby._id, req.user._id);
+    if (wait > 0) {
+      const minutes = Math.ceil(wait / 60000);
+      return res.status(429).json({
+        success: false,
+        message: `You left this lobby just now. You can join again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+      });
     }
 
     const host = await User.findById(lobby.host).select('blockedUsers').lean();
@@ -363,6 +397,7 @@ exports.leaveLobby = async (req, res, next) => {
     }
 
     await PlayLobby.updateOne({ _id: lobby._id }, { $pull: { players: req.user._id } });
+    rememberLeave(lobby._id, req.user._id);
 
     notify([lobby.host], {
       type: 'PLAY_LEFT',

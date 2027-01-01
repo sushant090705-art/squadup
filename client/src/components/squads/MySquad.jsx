@@ -66,6 +66,7 @@ function MySquad() {
   const [busyRequestId, setBusyRequestId] = useState(null);
   const [busyMemberId, setBusyMemberId] = useState(null);
   const [busyIGLId, setBusyIGLId] = useState(null);
+  const [busyOwnerId, setBusyOwnerId] = useState(null);
   const [deletingSquadId, setDeletingSquadId] = useState(null);
   const [leavingSquadId, setLeavingSquadId] = useState(null);
   const [savingSquad, setSavingSquad] = useState(false);
@@ -540,6 +541,57 @@ function MySquad() {
     }
   }
 
+  // Hand the squad to another member (the owner can leave afterwards).
+  async function transferOwner(squadId, member) {
+    const token = getToken();
+    const memberId = member?._id || member?.id || member;
+    const memberName =
+      member?.playerProfile?.displayName || member?.username || 'this player';
+
+    if (!token) {
+      setError('Your login session is missing. Please log in again.');
+      return;
+    }
+    if (!memberId) {
+      setError('Could not identify this squad member. Refresh and try again.');
+      return;
+    }
+    if (!window.confirm(`Make ${memberName} the owner? You will no longer be able to manage this squad.`)) return;
+
+    setBusyOwnerId(String(memberId));
+    setError('');
+    setFeedback('');
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/squads/${squadId}/owner`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ memberId: String(memberId) }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Could not transfer ownership.');
+      }
+
+      setSquads((previous) =>
+        previous.map((squad) =>
+          squad._id === squadId ? { ...squad, owner: data.squad?.owner || memberId } : squad
+        )
+      );
+
+      setFeedback(`${memberName} is now the squad owner.`);
+    } catch (err) {
+      setError(err.message || 'Unable to transfer ownership.');
+    } finally {
+      setBusyOwnerId(null);
+    }
+  }
+
   async function reviewRequest(squadId, requestId, action) {
     const token = getToken();
 
@@ -982,6 +1034,22 @@ function MySquad() {
                                 <Star size={14} />
                               )}
                               {isIGL ? 'Current IGL' : busyIGLId === String(memberId) ? 'Assigning...' : 'Make IGL'}
+                            </button>
+                          )}
+
+                          {isOwner && !isMemberOwner && (
+                            <button
+                              type="button"
+                              disabled={busyOwnerId === String(memberId)}
+                              onClick={() => transferOwner(squad._id, member)}
+                              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-yellow-400/30 px-3 py-2.5 text-sm font-semibold text-yellow-200 hover:bg-yellow-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {busyOwnerId === String(memberId) ? (
+                                <LoaderCircle size={14} className="animate-spin" />
+                              ) : (
+                                <Crown size={14} />
+                              )}
+                              {busyOwnerId === String(memberId) ? 'Transferring...' : 'Make owner'}
                             </button>
                           )}
 

@@ -88,6 +88,27 @@ async function resultsPublished(scrimId, { matchNumber = 1, matchCount = 1, fina
   }, { exclude: [scrim.createdBy] });
 }
 
+// Everyone still entered (confirmed, waiting or on the waitlist).
+async function enteredPlayerIds(scrimId) {
+  const registrations = await ScrimRegistration.find({
+    scrim: scrimId,
+    status: { $in: ['PENDING', 'CONFIRMED', 'WAITLISTED'] }
+  })
+    .select('players')
+    .lean();
+  return registrations.flatMap((registration) => registration.players);
+}
+
+async function scrimCancelled(scrim) {
+  const players = await enteredPlayerIds(scrim._id);
+  await notify(players, {
+    type: 'SCRIM_CANCELLED',
+    title: 'Scrim cancelled',
+    body: `The host cancelled ${scrimLabel(scrim)}.`,
+    link: { tab: 'My Registrations', scrimId: scrim._id }
+  }, { exclude: [scrim.createdBy] });
+}
+
 async function scrimReminder(scrim) {
   const players = await confirmedPlayerIds(scrim._id);
   await notify([...players, scrim.createdBy], {
@@ -127,6 +148,15 @@ async function squadMemberRemoved(squad, memberId) {
   });
 }
 
+async function squadOwnershipTransferred(squad, newOwnerId, oldOwnerName) {
+  await notify([newOwnerId], {
+    type: 'SQUAD_OWNER',
+    title: 'You now own the squad',
+    body: `${oldOwnerName || 'The owner'} made you the owner of ${squad.squadName}.`,
+    link: { tab: 'My Squad', squadId: squad._id }
+  });
+}
+
 // Wrap so a slow or failing notification never delays the HTTP response.
 function fireAndForget(promise) {
   Promise.resolve(promise).catch((error) => console.error('Notification event failed:', error.message));
@@ -139,6 +169,8 @@ module.exports = {
   roomCredentialsShared,
   resultsPublished,
   scrimReminder,
+  scrimCancelled,
+  squadOwnershipTransferred,
   squadRequestReceived,
   squadRequestReviewed,
   squadMemberRemoved
