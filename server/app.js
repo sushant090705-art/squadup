@@ -53,8 +53,12 @@ const allowedOrigins = require('./config/allowedOrigins');
 
 // Set TRUST_PROXY=1 when running behind a reverse proxy (Render, Railway, Nginx...)
 // so rate limiting sees the real client IP.
+// Render sets RENDER=true; without this every player shares the proxy's IP
+// and one rate-limit bucket.
 if (process.env.TRUST_PROXY) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+} else if (process.env.RENDER) {
+  app.set('trust proxy', 1);
 }
 
 // Security middleware
@@ -90,7 +94,17 @@ const authLimiter = rateLimit({
   message: { success: false, message: 'Too many login attempts. Please try again in a few minutes.' }
 });
 
+// Share pages render PNGs with sharp; keep link previews working but stop loops.
+const shareLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: 'Too many requests. Please try again later.'
+});
+
 app.use('/api', apiLimiter);
+app.use('/share', shareLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 

@@ -41,6 +41,7 @@ import { getCurrentUser } from '../services/authService';
 import { updateStoredUser } from '../services/uploadService';
 import { disconnectChatSocket } from '../services/chatService';
 import { startUnreadTracking, stopUnreadTracking, useUnreadTotal } from '../services/chatUnread';
+import { disablePush } from '../services/notificationService';
 import Operator from '../components/art/Operator';
 import Avatar from '../components/media/Avatar';
 import {
@@ -160,6 +161,8 @@ function Dashboard() {
   const [editScrimForm, setEditScrimForm] = useState({ title: '', description: '', map: '', region: '', startsAt: '', registrationOpensAt: '', registrationClosesAt: '', matchCount: 1 });
 
   const [players, setPlayers] = useState([]);
+  // Teammate choices for a Duo scrim (kept apart from the Find Players list).
+  const [duoCandidates, setDuoCandidates] = useState([]);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [playersError, setPlayersError] = useState('');
 
@@ -191,11 +194,20 @@ function Dashboard() {
     currentPage: 1,
   });
 
-  function handleLogout() {
+  async function handleLogout() {
+    // Turn off this device's phone notifications first (needs the token),
+    // so the next person signing in here doesn't get this player's alerts.
+    if ('serviceWorker' in navigator) {
+      await Promise.race([
+        disablePush().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
+    }
     stopUnreadTracking();
     disconnectChatSocket();
     localStorage.removeItem('squadup_token');
     localStorage.removeItem('squadup_user');
+    localStorage.removeItem('squadup_seen_regs');
     navigate('/login', { replace: true });
   }
 
@@ -616,7 +628,7 @@ function Dashboard() {
           const response = await fetch(`${API_BASE_URL}/player-profile?game=${encodeURIComponent(selectedScrim.game)}&page=1&limit=100`);
           const data = await response.json();
           if (!response.ok) throw new Error(data.message || 'Unable to load teammate profiles.');
-          if (active) setPlayers(data.players || []);
+          if (active) setDuoCandidates(data.players || []);
         } else {
           const response = await fetch(`${API_BASE_URL}/squads/my-squads`, {
             headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1585,11 +1597,13 @@ function Dashboard() {
               <label className="mt-5 block text-xs font-semibold text-gray-300">Choose teammate
                 <select value={scrimPartnerId} onChange={(event) => setScrimPartnerId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/[0.16] bg-[#170a31]/80 px-3 py-3 text-sm text-white">
                   <option value="">Select a player</option>
-                  {players.map((player) => {
-                    const userId = typeof player.user === 'string' ? player.user : player.user?._id;
+                  {duoCandidates.map((player) => {
+                    const userId = player.userId || (typeof player.user === 'string' ? player.user : player.user?._id);
                     let me = {};
                     try { me = JSON.parse(localStorage.getItem('squadup_user') || '{}'); } catch { me = {}; }
-                    if (!userId || userId === (me._id || me.id)) return null;
+                    const hostId = typeof selectedScrim.createdBy === 'string' ? selectedScrim.createdBy : selectedScrim.createdBy?._id;
+                    // Not yourself, and not the host (they can't play in their own scrim).
+                    if (!userId || userId === (me._id || me.id) || userId === hostId) return null;
                     return <option key={userId} value={userId}>{player.displayName || player.user?.username || 'Player'}</option>;
                   })}
                 </select>

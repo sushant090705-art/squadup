@@ -73,6 +73,15 @@ function pushConfig(req, res) {
   });
 }
 
+const PUSH_HOSTS = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'push.services.mozilla.com',
+  'notify.windows.com',
+  'push.apple.com'
+];
+const MAX_PUSH_DEVICES = 5;
+
 // POST /api/notifications/push/subscribe  { subscription }
 async function subscribePush(req, res, next) {
   try {
@@ -89,11 +98,35 @@ async function subscribePush(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid push subscription.' });
     }
 
+    // Only real browser push services: otherwise the server could be made
+    // to POST to any address on every notification.
+    let host = '';
+    try {
+      host = new URL(endpoint).hostname.toLowerCase();
+    } catch {
+      host = '';
+    }
+    const knownPushHost = PUSH_HOSTS.some((allowed) => host === allowed || host.endsWith(`.${allowed}`));
+    if (!knownPushHost) {
+      return res.status(400).json({ success: false, message: 'Unsupported push service.' });
+    }
+
+    // A phone that switched accounts takes over its own subscription.
     await PushSubscription.findOneAndUpdate(
       { endpoint },
       { user: req.user._id, endpoint, keys: { p256dh, auth } },
       { upsert: true, setDefaultsOnInsert: true }
     );
+
+    // Keep at most a handful of devices per player.
+    const extra = await PushSubscription.find({ user: req.user._id })
+      .sort({ _id: -1 })
+      .skip(MAX_PUSH_DEVICES)
+      .select('_id')
+      .lean();
+    if (extra.length) {
+      await PushSubscription.deleteMany({ _id: { $in: extra.map((doc) => doc._id) } });
+    }
 
     return res.status(201).json({ success: true, message: 'Phone notifications turned on.' });
   } catch (error) {

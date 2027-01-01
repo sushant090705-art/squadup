@@ -112,6 +112,7 @@ const RESULT_ERRORS = {
   NOT_CREATOR: [403, 'Only the scrim host can submit results.'],
   SCRIM_CANCELLED: [400, 'Results cannot be submitted for a cancelled scrim.'],
   RESULTS_NOT_OPEN: [400, 'Results can only be submitted after the scrim starts.'],
+  RESULTS_LOCKED: [400, 'Results are locked. They can only be corrected within 3 days of the scrim.'],
   NO_CONFIRMED_TEAMS: [400, 'There are no confirmed teams in this scrim.'],
   INCOMPLETE_RESULTS: [400, 'Submit a unique placement and kills for every confirmed team.'],
   INVALID_RESULT_REGISTRATION: [400, 'Every result must belong to a confirmed registration.'],
@@ -145,7 +146,15 @@ function assertCanSubmitResults(scrim, userId) {
   ) {
     throw new Error('RESULTS_NOT_OPEN');
   }
+
+  // Corrections are fine for a few days; after that the leaderboard and
+  // player stats built from it stay put.
+  if (Date.now() > new Date(scrim.startsAt).getTime() + RESULT_EDIT_WINDOW_MS) {
+    throw new Error('RESULTS_LOCKED');
+  }
 }
+
+const RESULT_EDIT_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 // Validate and save one match's results for every confirmed team, add
 // them to each team's totals and return the new leaderboard. The scrim
@@ -157,6 +166,7 @@ async function applyResults(scrimId, userId, results, matchNumber = 1) {
   try {
     let leaderboard = [];
     let summary = null;
+    let firstPublish = false;
 
     await session.withTransaction(async () => {
       const scrim = await Scrim.findById(scrimId).session(session);
@@ -281,6 +291,7 @@ async function applyResults(scrimId, userId, results, matchNumber = 1) {
 
       await ScrimRegistration.bulkWrite(operations, { session });
 
+      firstPublish = !(scrim.matchesSubmitted || []).includes(match);
       const submitted = new Set([...(scrim.matchesSubmitted || []), match]);
       // Older single-match scrims that were already completed count as done.
       if (scrim.status === 'COMPLETED' && matchCount === 1) submitted.add(1);
@@ -299,8 +310,9 @@ async function applyResults(scrimId, userId, results, matchNumber = 1) {
       leaderboard = sortAndFormatLeaderboard(rows);
     });
 
-    // Tell the players (after the transaction has committed).
-    events.fireAndForget(events.resultsPublished(scrimId, summary));
+    // Tell the players (after the transaction has committed), only the
+    // first time a match is published, not on every correction.
+    if (firstPublish) events.fireAndForget(events.resultsPublished(scrimId, summary));
 
     // Arrays keep working for older callers; extra info rides along.
     leaderboard.summary = summary;

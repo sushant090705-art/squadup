@@ -23,7 +23,11 @@ function clientUrl() {
   return (allowedOrigins[0] || 'http://localhost:5173').replace(/\/$/, '');
 }
 
+// Public address of this API for og:image links. Taken from config when
+// available so a forged Host header can't point previews elsewhere.
 function publicBase(req) {
+  const configured = (process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || '').trim();
+  if (/^https?:\/\//.test(configured)) return configured.replace(/\/$/, '');
   const proto = String(req.get('x-forwarded-proto') || req.protocol).split(',')[0].trim();
   return `${proto}://${req.get('host')}`;
 }

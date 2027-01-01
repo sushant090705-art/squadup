@@ -1,5 +1,12 @@
 /* SquadUp service worker: offline shell, static asset cache and push notifications. */
-const CACHE = 'squadup-v1';
+const CACHE = 'squadup-v2';
+// Old hashed bundles pile up after every deploy; keep only the newest ones.
+const MAX_ASSETS = 60;
+
+async function trimAssets(cache) {
+  const assets = (await cache.keys()).filter((req) => new URL(req.url).pathname.startsWith('/assets/'));
+  await Promise.all(assets.slice(0, Math.max(0, assets.length - MAX_ASSETS)).map((req) => cache.delete(req)));
+}
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +43,7 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then((cached) => cached || fetch(request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
+          caches.open(CACHE).then((cache) => cache.put(request, copy).then(() => trimAssets(cache)));
         }
         return response;
       }))

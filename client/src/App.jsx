@@ -16,6 +16,7 @@ import SquadInvitePage from './pages/SquadInvitePage';
 import AdminPanel from './pages/AdminPanel';
 
 import ProtectedRoute from './components/ProtectedRoute';
+import ErrorBoundary from './components/ErrorBoundary';
 import ThemeToggle from './components/ThemeToggle';
 import { isInstalledApp, isLoggedIn } from './utils/appEnv';
 
@@ -37,6 +38,7 @@ function App() {
   return (
     <BrowserRouter>
       <FloatingThemeToggle />
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<Home />} />
 
@@ -58,8 +60,9 @@ function App() {
           <Route path="/admin" element={<AdminPanel />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/register" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

@@ -35,6 +35,18 @@ function errorHandler(error, req, res, next) {
     });
   }
 
+  // Mongoose: bad input should be a 400/409 the player can read, not a 500.
+  if (error.name === 'ValidationError') {
+    const first = Object.values(error.errors || {})[0];
+    return res.status(400).json({ success: false, message: first?.message || 'Some details are invalid.' });
+  }
+  if (error.name === 'CastError') {
+    return res.status(400).json({ success: false, message: 'Invalid value in request.' });
+  }
+  if (error.code === 11000) {
+    return res.status(409).json({ success: false, message: 'This already exists.' });
+  }
+
   const status = error.statusCode || error.status || 500;
 
   if (status >= 500) {

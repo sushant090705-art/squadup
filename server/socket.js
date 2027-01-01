@@ -115,16 +115,25 @@ function initChatSocket(httpServer) {
         message.sender = user;
 
         const payload = serializeMessage(message);
-        io.to(roomKey(room)).emit('chat:message', payload);
+        const key = roomKey(room);
+        const memberIds = await roomMemberIds(room);
+        const members = new Set(memberIds);
+
+        // Send only to sockets whose user is still a member. Someone kicked
+        // from a squad, removed from a scrim or out of a lobby is dropped
+        // from the room here instead of reading along until they reconnect.
+        const sockets = await io.in(key).fetchSockets();
+        sockets.forEach((member) => {
+          if (members.has(String(member.data.user?._id))) member.emit('chat:message', payload);
+          else member.leave(key);
+        });
 
         // Let every member's open tabs bump their unread badges.
-        roomMemberIds(room)
-          .then((ids) => emitToUsers(ids, 'chat:activity', {
-            roomType: room.roomType,
-            roomId: room.roomId,
-            senderId: String(user._id)
-          }))
-          .catch(() => {});
+        emitToUsers(memberIds, 'chat:activity', {
+          roomType: room.roomType,
+          roomId: room.roomId,
+          senderId: String(user._id)
+        });
         return reply(ack, { ok: true, message: payload });
       } catch (error) {
         console.error('chat:send failed:', error.message);

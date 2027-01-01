@@ -8,7 +8,7 @@ async function nextScrimNumber() {
   const counter = await Counter.findOneAndUpdate(
     { _id: 'scrim' },
     { $inc: { seq: 1 } },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
 
   return START_NUMBER + counter.seq;

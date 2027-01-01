@@ -1,4 +1,13 @@
-// Admins are listed by email in ADMIN_EMAILS (comma-separated).
+// Admins: ADMIN_USER_IDS (comma-separated user ids) when set, otherwise
+// ADMIN_EMAILS. Emails are not verified at sign-up, so whoever registers an
+// admin email first gets admin; user ids cannot be claimed that way.
+function adminIds() {
+  return (process.env.ADMIN_USER_IDS || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
 function adminEmails() {
   return (process.env.ADMIN_EMAILS || '')
     .split(',')
@@ -7,6 +16,8 @@ function adminEmails() {
 }
 
 function isAdmin(user) {
+  const ids = adminIds();
+  if (ids.length) return Boolean(user?._id) && ids.includes(String(user._id));
   return Boolean(user?.email) && adminEmails().includes(String(user.email).toLowerCase());
 }
 

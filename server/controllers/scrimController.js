@@ -643,6 +643,11 @@ const deleteScrim = async (req, res) => {
         throw new Error('NOT_CREATOR');
       }
 
+      // Deleting a played scrim would wipe every player's stats from it.
+      if (scrim.status === 'COMPLETED' || (scrim.matchesSubmitted || []).length > 0) {
+        throw new Error('SCRIM_HAS_RESULTS');
+      }
+
       const removed = await ScrimRegistration.deleteMany(
         { scrim: scrim._id },
         { session }
@@ -674,6 +679,13 @@ const deleteScrim = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: 'Only the creator can delete this scrim.'
+      });
+    }
+
+    if (error.message === 'SCRIM_HAS_RESULTS') {
+      return res.status(400).json({
+        success: false,
+        message: 'This scrim already has results, so it cannot be deleted.'
       });
     }
 
