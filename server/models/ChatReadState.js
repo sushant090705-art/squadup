@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const chatReadStateSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    roomType: { type: String, required: true, enum: ['SQUAD', 'SCRIM'] },
+    roomType: { type: String, required: true, enum: ['SQUAD', 'SCRIM', 'PLAY'] },
     roomId: { type: mongoose.Schema.Types.ObjectId, required: true },
     lastReadAt: { type: Date, required: true }
   },

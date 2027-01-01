@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Bell,
   BellRing,
+  Crosshair,
   CheckCheck,
   Crown,
   KeyRound,
@@ -36,6 +37,9 @@ const ICONS = {
   SQUAD_ACCEPTED: Shield,
   SQUAD_REJECTED: Shield,
   SQUAD_REMOVED: Shield,
+  PLAY_JOINED: Crosshair,
+  PLAY_LEFT: Crosshair,
+  PLAY_CLOSED: Crosshair,
 };
 
 function timeAgo(value) {

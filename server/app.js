@@ -14,6 +14,7 @@ const statsRoutes = require('./routes/statsRoutes');
 const shareRoutes = require('./routes/shareRoutes');
 const safetyRoutes = require('./routes/safetyRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const playLobbyRoutes = require('./routes/playLobbyRoutes');
 
 const {
   notFound,
@@ -35,6 +36,7 @@ const requiredMiddleware = {
   shareRoutes,
   safetyRoutes,
   adminRoutes,
+  playLobbyRoutes,
   notFound,
   errorHandler
 };
@@ -114,6 +116,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/share', shareRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/play', playLobbyRoutes);
 app.use('/api', safetyRoutes);
 
 // 404 and error handling

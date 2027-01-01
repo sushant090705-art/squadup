@@ -1,11 +1,12 @@
 const mongoose = require('mongoose');
 
-const CHAT_ROOM_TYPES = ['SQUAD', 'SCRIM'];
+const CHAT_ROOM_TYPES = ['SQUAD', 'SCRIM', 'PLAY'];
 const CHAT_MESSAGE_MAX_LENGTH = 500;
 
 const chatMessageSchema = new mongoose.Schema(
   {
-    // SQUAD chat belongs to a Squad, SCRIM chat to a Scrim lobby.
+    // SQUAD chat belongs to a Squad, SCRIM chat to a Scrim lobby,
+    // PLAY chat to a TDM/WOW PlayLobby.
     roomType: {
       type: String,
       required: true,
