@@ -40,3 +40,30 @@ export function leavePlayLobby(id) {
 export function closePlayLobby(id) {
   return request(`/play/${id}/close`, { method: 'POST' });
 }
+
+export function getPlayLobby(id) {
+  return request(`/play/${id}`);
+}
+
+export async function uploadPlayResults(id, files) {
+  const token = localStorage.getItem('squadup_token');
+  const formData = new FormData();
+  [...files].forEach((file) => formData.append('screenshots', file));
+  const response = await fetch(`${API_BASE_URL}/play/${id}/results`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || 'Upload failed.');
+  return data;
+}
+
+export function deletePlayResult(id, resultId) {
+  return request(`/play/${id}/results/${resultId}`, { method: 'DELETE' });
+}
+
+// Backend page with link-preview tags that opens the lobby.
+export function playShareUrl(id) {
+  return `${API_BASE_URL.replace(/\/api\/?$/, '')}/share/play/${id}`;
+}

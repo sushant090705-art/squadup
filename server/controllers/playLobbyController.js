@@ -4,6 +4,11 @@ const PlayLobby = require('../models/PlayLobby');
 const PlayerProfile = require('../models/PlayerProfile');
 const User = require('../models/User');
 const { notify } = require('../utils/notify');
+const {
+  uploadBuffer,
+  deleteImage,
+  cloudinaryRootFolder
+} = require('../config/cloudinary');
 
 const {
   PLAY_MODES,
@@ -11,7 +16,9 @@ const {
   TDM_MAPS,
   WOW_MAX_PLAYERS_NEEDED,
   PLAY_DESCRIPTION_MAX_LENGTH,
-  LOBBY_LIFETIME_MS
+  LOBBY_LIFETIME_MS,
+  LOBBY_RECENT_MS,
+  MAX_LOBBY_RESULTS
 } = PlayLobby;
 
 const MAX_OPEN_LOBBIES_PER_HOST = 3;
@@ -60,6 +67,8 @@ async function serializeLobbies(lobbies, viewerId) {
 
   const gameIds = memberIds.size ? await bgmiIdsFor([...memberIds]) : new Map();
 
+  const now = Date.now();
+
   return lobbies.map((lobby) => {
     const isHost = sameId(lobby.host, viewerId);
     const joined = lobby.players.some((player) => sameId(player, viewerId));
@@ -82,7 +91,16 @@ async function serializeLobbies(lobbies, viewerId) {
       startsAt: lobby.startsAt,
       expiresAt: lobby.expiresAt,
       status: lobby.status,
+      // Closed by the host or past its time: no more joining.
+      ended: lobby.status !== 'OPEN' || new Date(lobby.expiresAt).getTime() <= now,
       createdAt: lobby.createdAt,
+      results: (lobby.results || []).map((result) => ({
+        _id: result._id,
+        url: result.url,
+        createdAt: result.createdAt,
+        uploadedBy: serializeUser(result.uploadedBy),
+        canDelete: isHost || sameId(result.uploadedBy, viewerId)
+      })),
       host: withGameId(lobby.host),
       // Everyone sees who joined; only members see in-game IDs.
       players: lobby.players.map(withGameId),
@@ -94,11 +112,32 @@ async function serializeLobbies(lobbies, viewerId) {
 
 const POPULATE_USERS = [
   { path: 'host', select: 'username avatar' },
-  { path: 'players', select: 'username avatar' }
+  { path: 'players', select: 'username avatar' },
+  { path: 'results.uploadedBy', select: 'username avatar' }
 ];
 
 function activeFilter() {
   return { status: 'OPEN', expiresAt: { $gt: new Date() } };
+}
+
+// Running lobbies plus those that ended in the last day.
+function recentFilter() {
+  const since = new Date(Date.now() - LOBBY_RECENT_MS);
+  return {
+    $or: [
+      { status: 'OPEN', expiresAt: { $gt: since } },
+      { status: 'CLOSED', endedAt: { $gt: since } }
+    ]
+  };
+}
+
+function isMemberOf(lobby, userId) {
+  return sameId(lobby.host, userId) || lobby.players.some((player) => sameId(player, userId));
+}
+
+function blockedBetween(viewer, host) {
+  return (viewer.blockedUsers || []).some((id) => sameId(id, host?._id || host))
+    || (host?.blockedUsers || []).some((id) => sameId(id, viewer._id));
 }
 
 // @route GET /api/play?mode=TDM|WOW
@@ -132,21 +171,24 @@ exports.listLobbies = async (req, res, next) => {
 };
 
 // @route GET /api/play/mine
-// Lobbies the user hosts or joined that are still running.
+// Lobbies the user hosts or joined: running ones first, then those
+// that ended in the last day (so players can still add results).
 exports.myLobbies = async (req, res, next) => {
   try {
     const lobbies = await PlayLobby.find({
-      ...activeFilter(),
-      $or: [{ host: req.user._id }, { players: req.user._id }]
+      $and: [
+        { $or: [{ host: req.user._id }, { players: req.user._id }] },
+        recentFilter()
+      ]
     })
       .sort({ startsAt: 1 })
       .populate(POPULATE_USERS)
       .lean();
 
-    return res.status(200).json({
-      success: true,
-      lobbies: await serializeLobbies(lobbies, req.user._id)
-    });
+    const serialized = await serializeLobbies(lobbies, req.user._id);
+    serialized.sort((a, b) => Number(a.ended) - Number(b.ended));
+
+    return res.status(200).json({ success: true, lobbies: serialized });
   } catch (error) {
     return next(error);
   }
@@ -344,6 +386,7 @@ exports.closeLobby = async (req, res, next) => {
     }
 
     lobby.status = 'CLOSED';
+    lobby.endedAt = new Date();
     await lobby.save();
 
     notify(lobby.players, {
@@ -354,6 +397,133 @@ exports.closeLobby = async (req, res, next) => {
     });
 
     return res.status(200).json({ success: true, message: 'Lobby closed.' });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @route GET /api/play/:id
+// One lobby, e.g. from a shared link. Ended lobbies still show results.
+exports.getLobby = async (req, res, next) => {
+  try {
+    if (!isId(req.params.id)) {
+      return res.status(404).json({ success: false, message: 'Lobby not found.' });
+    }
+
+    const lobby = await PlayLobby.findById(req.params.id).populate(POPULATE_USERS).lean();
+    if (!lobby) {
+      return res.status(404).json({ success: false, message: 'This lobby no longer exists.' });
+    }
+
+    const host = await User.findById(lobby.host?._id || lobby.host).select('blockedUsers').lean();
+    if (blockedBetween(req.user, host)) {
+      return res.status(404).json({ success: false, message: 'Lobby not found.' });
+    }
+
+    const [serialized] = await serializeLobbies([lobby], req.user._id);
+    return res.status(200).json({ success: true, lobby: serialized });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @route POST /api/play/:id/results  (form field "screenshots", members only)
+exports.uploadResults = async (req, res, next) => {
+  try {
+    const files = req.files || [];
+    if (!files.length) {
+      return res.status(400).json({ success: false, message: 'Select at least one screenshot.' });
+    }
+
+    const lobby = isId(req.params.id)
+      ? await PlayLobby.findOne({ _id: req.params.id, ...recentFilter() })
+      : null;
+    if (!lobby) {
+      return res.status(404).json({ success: false, message: 'This lobby is too old or no longer exists.' });
+    }
+    if (!isMemberOf(lobby, req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Only players in this lobby can add results.' });
+    }
+
+    const room = MAX_LOBBY_RESULTS - lobby.results.length;
+    if (files.length > room) {
+      return res.status(400).json({
+        success: false,
+        message: room > 0
+          ? `You can add ${room} more screenshot${room === 1 ? '' : 's'} (max ${MAX_LOBBY_RESULTS} per lobby).`
+          : `This lobby already has ${MAX_LOBBY_RESULTS} screenshots. Remove one first.`
+      });
+    }
+
+    let uploaded;
+    try {
+      uploaded = await Promise.all(files.map((file) => uploadBuffer(file.buffer, {
+        folder: `${cloudinaryRootFolder()}/play-results`,
+        transformation: [
+          { width: 1600, height: 1600, crop: 'limit' },
+          { quality: 'auto', fetch_format: 'auto' }
+        ]
+      })));
+    } catch (error) {
+      if (error.code === 'CLOUDINARY_NOT_CONFIGURED') {
+        return res.status(503).json({ success: false, message: 'Image uploads are not configured on the server yet.' });
+      }
+      console.error('Play result upload error:', error);
+      return res.status(500).json({ success: false, message: 'Screenshot upload failed. Please try again.' });
+    }
+
+    const results = uploaded.map((result) => ({
+      url: result.secure_url,
+      publicId: result.public_id,
+      uploadedBy: req.user._id
+    }));
+
+    // Re-check the limit atomically in case two players upload at once.
+    const saved = await PlayLobby.findOneAndUpdate(
+      { _id: lobby._id, [`results.${MAX_LOBBY_RESULTS - results.length}`]: { $exists: false } },
+      { $push: { results: { $each: results } } },
+      { new: true }
+    );
+    if (!saved) {
+      results.forEach((result) => deleteImage(result.publicId));
+      return res.status(400).json({ success: false, message: 'This lobby is out of screenshot space.' });
+    }
+
+    const others = [saved.host, ...saved.players].filter((id) => !sameId(id, req.user._id));
+    notify(others, {
+      type: 'PLAY_RESULT',
+      title: `${req.user.username} added a result to the ${modeLabel(saved)} lobby`,
+      body: 'Open TDM & WOW to see it.',
+      link: { tab: PLAY_TAB }
+    });
+
+    return respondWithLobby(res, saved._id, req.user._id,
+      `${results.length} screenshot${results.length === 1 ? '' : 's'} added.`);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @route DELETE /api/play/:id/results/:resultId  (uploader or host)
+exports.deleteResult = async (req, res, next) => {
+  try {
+    if (!isId(req.params.id) || !isId(req.params.resultId)) {
+      return res.status(404).json({ success: false, message: 'Screenshot not found.' });
+    }
+
+    const lobby = await PlayLobby.findById(req.params.id);
+    const result = lobby?.results.id(req.params.resultId);
+    if (!result) {
+      return res.status(404).json({ success: false, message: 'Screenshot not found.' });
+    }
+    if (!sameId(lobby.host, req.user._id) && !sameId(result.uploadedBy, req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Only the host or the uploader can remove this.' });
+    }
+
+    await PlayLobby.updateOne({ _id: lobby._id }, { $pull: { results: { _id: result._id } } });
+    deleteImage(result.publicId);
+
+    return respondWithLobby(res, lobby._id, req.user._id, 'Screenshot removed.');
   } catch (error) {
     return next(error);
   }

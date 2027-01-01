@@ -128,6 +128,8 @@ function Dashboard() {
 
   // Coming back (e.g. from /profile) restores the tab saved in history.
   const [activeTab, setActiveTab] = useState(() => window.history.state?.suTab || 'Dashboard');
+  // TDM/WOW lobby opened from a shared link.
+  const [focusLobbyId, setFocusLobbyId] = useState(null);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -317,6 +319,7 @@ function Dashboard() {
     }
     if (link.tab) changeTab(link.tab);
     if (link.scrimId) openScrimById(link.scrimId);
+    if (link.lobbyId) setFocusLobbyId(link.lobbyId);
   }
 
   const squadChatUnread = useUnreadTotal('SQUAD');
@@ -361,9 +364,10 @@ function Dashboard() {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
     const scrimId = params.get('scrim');
+    const lobbyId = params.get('lobby');
     if (!tab && !scrimId) return;
     window.history.replaceState(null, '', '/dashboard');
-    openNotificationLink({ tab, scrimId });
+    openNotificationLink({ tab, scrimId, lobbyId });
     // Runs once on load; the link handler only reads current state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1531,7 +1535,7 @@ function Dashboard() {
 
           {activeTab === 'Rankings' && <Rankings />}
 
-          {activeTab === 'TDM & WOW' && <PlayTogether />}
+          {activeTab === 'TDM & WOW' && <PlayTogether focusLobbyId={focusLobbyId} />}
           </div>
 
           <footer className="border-t border-white/[0.16] py-6 text-center text-xs text-gray-600">

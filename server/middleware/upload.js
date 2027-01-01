@@ -37,8 +37,17 @@ const resultScreenshots = createImageUpload({
   maxFiles: MAX_RESULT_SCREENSHOTS
 }).array('screenshots', MAX_RESULT_SCREENSHOTS);
 
+// TDM/WOW lobby result screenshots: up to 3 per upload, 10 MB each.
+const MAX_PLAY_SCREENSHOTS_PER_UPLOAD = 3;
+const playResultScreenshots = createImageUpload({
+  maxFileSizeMb: 10,
+  maxFiles: MAX_PLAY_SCREENSHOTS_PER_UPLOAD
+}).array('screenshots', MAX_PLAY_SCREENSHOTS_PER_UPLOAD);
+
 module.exports = {
   singleImage,
   resultScreenshots,
-  MAX_RESULT_SCREENSHOTS
+  MAX_RESULT_SCREENSHOTS,
+  playResultScreenshots,
+  MAX_PLAY_SCREENSHOTS_PER_UPLOAD
 };

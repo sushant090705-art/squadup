@@ -40,6 +40,7 @@ const ICONS = {
   PLAY_JOINED: Crosshair,
   PLAY_LEFT: Crosshair,
   PLAY_CLOSED: Crosshair,
+  PLAY_RESULT: Trophy,
 };
 
 function timeAgo(value) {
