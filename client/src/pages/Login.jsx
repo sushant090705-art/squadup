@@ -17,9 +17,18 @@ import Operator from '../components/art/Operator';
 import { isLoggedIn } from '../utils/appEnv';
 
 // Only same-site paths, so a crafted link cannot send users elsewhere.
+// Control characters and backslashes are refused: browsers drop a tab in
+// "/\t/evil.com", which would turn it into "//evil.com".
 function safeNext(search) {
   const next = new URLSearchParams(search).get('next') || '';
-  return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '';
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what we refuse
+  if (!next.startsWith('/') || next.startsWith('//') || /[\u0000-\u001f\u007f\\]/.test(next)) return '';
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : '';
+  } catch {
+    return '';
+  }
 }
 
 
