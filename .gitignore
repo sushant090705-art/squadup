@@ -21,3 +21,6 @@ Thumbs.db
 
 # Editor settings
 .vscode/
+
+# Built mobile app files
+mobile-build/
