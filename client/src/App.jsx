@@ -6,14 +6,26 @@ import {
   useLocation,
 } from 'react-router-dom';
 
-import Register from './pages/Register';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Profile from './pages/Profile';
-import ScrimLeaderboard from './pages/ScrimLeaderboard';
-import LandingPage from './pages/LandingPage';
-import SquadInvitePage from './pages/SquadInvitePage';
-import AdminPanel from './pages/AdminPanel';
+import { lazy, Suspense } from 'react';
+
+// Each page downloads only when it is opened, so the first screen (and the
+// Android app) starts faster.
+const Register = lazy(() => import('./pages/Register'));
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Profile = lazy(() => import('./pages/Profile'));
+const ScrimLeaderboard = lazy(() => import('./pages/ScrimLeaderboard'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const SquadInvitePage = lazy(() => import('./pages/SquadInvitePage'));
+const AdminPanel = lazy(() => import('./pages/AdminPanel'));
+
+function PageLoading() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-[#0b0418]">
+      <div className="h-9 w-9 animate-spin rounded-full border-4 border-purple-500/30 border-t-purple-400" aria-label="Loading" />
+    </div>
+  );
+}
 
 import ProtectedRoute from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -39,6 +51,7 @@ function App() {
     <BrowserRouter>
       <FloatingThemeToggle />
       <ErrorBoundary>
+      <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route path="/" element={<Home />} />
 
@@ -62,6 +75,7 @@ function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       </ErrorBoundary>
     </BrowserRouter>
   );

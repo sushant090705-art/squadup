@@ -818,7 +818,7 @@ exports.leaveSquad = async (req, res) => {
     if (squad.owner.toString() === req.user._id.toString()) {
       return res.status(400).json({
         success: false,
-        message: 'Squad owner cannot leave. Transfer ownership first.'
+        message: 'Squad owner cannot leave. Use "Make owner" on another member first, or delete the squad.'
       });
     }
 
@@ -931,6 +931,56 @@ exports.assignIGL = async (req, res) => {
       message: 'Failed to assign IGL.',
       error: error.message
     });
+  }
+};
+
+
+// Owner hands the squad to another member (needed before the owner can leave).
+exports.transferOwnership = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const memberId = String(req.body?.memberId || '');
+
+    if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(memberId)) {
+      return res.status(400).json({ success: false, message: 'Invalid squad or member ID.' });
+    }
+
+    // One atomic step: only the current owner, and only to a current member.
+    const squad = memberId === req.user._id.toString() ? null : await Squad.findOneAndUpdate(
+      { _id: id, owner: req.user._id, members: memberId },
+      { $set: { owner: memberId } },
+      { returnDocument: 'after' }
+    );
+
+    if (!squad) {
+      const exists = await Squad.findById(id).select('owner members').lean();
+      if (!exists) {
+        return res.status(404).json({ success: false, message: 'Squad not found.' });
+      }
+      if (String(exists.owner) !== req.user._id.toString()) {
+        return res.status(403).json({ success: false, message: 'Only the squad owner can transfer ownership.' });
+      }
+      if (memberId === req.user._id.toString()) {
+        return res.status(400).json({ success: false, message: 'You already own this squad.' });
+      }
+      return res.status(400).json({ success: false, message: 'The new owner must be a squad member.' });
+    }
+
+    events.fireAndForget(events.squadOwnershipTransferred(squad, memberId, req.user.username));
+
+    const updatedSquad = await Squad.findById(id)
+      .populate('owner', 'username avatar')
+      .populate('members', 'username avatar')
+      .populate('igl', 'username avatar');
+
+    return res.status(200).json({
+      success: true,
+      message: 'Ownership transferred.',
+      squad: updatedSquad
+    });
+  } catch (error) {
+    console.error('Transfer Squad Ownership Error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to transfer ownership.' });
   }
 };
 

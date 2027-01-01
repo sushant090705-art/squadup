@@ -12,6 +12,7 @@ const {
 } = require('../utils/scrimStatus');
 
 const { nextScrimNumber } = require('../utils/scrimNumber');
+const events = require('../utils/notificationEvents');
 
 const ALLOWED_GAMES = ['BGMI', 'FREE_FIRE', 'COD_MOBILE'];
 const ALLOWED_MODES = ['SOLO', 'DUO', 'SQUAD'];
@@ -595,6 +596,12 @@ const updateScrimStatus = async (req, res) => {
 
     scrim.status = status;
     await scrim.save();
+
+    // Players who entered should hear about it, not find out at match time.
+    if (status === 'CANCELLED') {
+      events.fireAndForget(events.scrimCancelled(scrim));
+    }
+
     await scrim.populate('createdBy', 'username avatar');
 
     return res.status(200).json({
