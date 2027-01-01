@@ -1,0 +1,23 @@
+{
+  "appId": "com.squadup.esports",
+  "appName": "SquadUp",
+  "webDir": "dist",
+  "server": {
+    "url": "https://squadup-pied.vercel.app",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "backgroundColor": "#000000",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "launchAutoHide": true,
+      "backgroundColor": "#000000",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP"
+    }
+  }
+}
