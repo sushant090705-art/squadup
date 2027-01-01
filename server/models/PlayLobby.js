@@ -14,6 +14,25 @@ const PLAY_DESCRIPTION_MAX_LENGTH = 500;
 // How long a lobby stays listed after its start time.
 const LOBBY_LIFETIME_MS = 3 * 60 * 60 * 1000;
 
+// After a lobby ends, members still see it (to add results) for a day.
+const LOBBY_RECENT_MS = 24 * 60 * 60 * 1000;
+
+// Ended lobbies, their screenshots and chat are deleted after a week.
+const LOBBY_CLEANUP_MS = 7 * 24 * 60 * 60 * 1000;
+
+const MAX_LOBBY_RESULTS = 6;
+
+// Match result screenshot, stored on Cloudinary.
+const resultSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true },
+    publicId: { type: String, required: true },
+    uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: true }
+);
+
 const playLobbySchema = new mongoose.Schema(
   {
     host: {
@@ -78,10 +97,21 @@ const playLobbySchema = new mongoose.Schema(
       required: true
     },
 
-    // Lists hide a lobby after this; MongoDB deletes it a day later.
+    // Open lists hide a lobby after this.
     expiresAt: {
       type: Date,
       required: true
+    },
+
+    // Set when the host closes the lobby.
+    endedAt: {
+      type: Date,
+      default: null
+    },
+
+    results: {
+      type: [resultSchema],
+      default: []
     },
 
     status: {
@@ -96,7 +126,8 @@ const playLobbySchema = new mongoose.Schema(
 
 playLobbySchema.index({ status: 1, expiresAt: 1, startsAt: 1 });
 playLobbySchema.index({ players: 1, expiresAt: 1 });
-playLobbySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 24 * 60 * 60 });
+playLobbySchema.index({ host: 1, expiresAt: 1 });
+playLobbySchema.index({ endedAt: 1 });
 
 module.exports = mongoose.model('PlayLobby', playLobbySchema);
 module.exports.PLAY_MODES = PLAY_MODES;
@@ -105,3 +136,6 @@ module.exports.TDM_MAPS = TDM_MAPS;
 module.exports.WOW_MAX_PLAYERS_NEEDED = WOW_MAX_PLAYERS_NEEDED;
 module.exports.PLAY_DESCRIPTION_MAX_LENGTH = PLAY_DESCRIPTION_MAX_LENGTH;
 module.exports.LOBBY_LIFETIME_MS = LOBBY_LIFETIME_MS;
+module.exports.LOBBY_RECENT_MS = LOBBY_RECENT_MS;
+module.exports.LOBBY_CLEANUP_MS = LOBBY_CLEANUP_MS;
+module.exports.MAX_LOBBY_RESULTS = MAX_LOBBY_RESULTS;

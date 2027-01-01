@@ -1,29 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Clock,
   Copy,
   Crosshair,
   Crown,
   Globe2,
+  ImagePlus,
+  Loader2,
   LogOut,
   MapPin,
   Plus,
   RefreshCw,
+  Share2,
+  Trash2,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
 
 import Avatar from '../media/Avatar';
 import ChatPanel from '../chat/ChatPanel';
+import ShareButtons from '../ShareButtons';
 import { getChatSocket } from '../../services/chatService';
 import {
   closePlayLobby,
   createPlayLobby,
+  deletePlayResult,
   getMyPlayLobbies,
   getPlayLobbies,
+  getPlayLobby,
   joinPlayLobby,
   leavePlayLobby,
+  playShareUrl,
+  uploadPlayResults,
 } from '../../services/playService';
+
+const MAX_RESULTS = 6;
+const MAX_PER_UPLOAD = 3;
+const MAX_SCREENSHOT_MB = 10;
+const ACCEPTED_IMAGES = 'image/jpeg,image/png,image/webp';
 
 // TDM (Arena) formats and how many players the host can invite.
 const TDM_FORMATS = { '1v1': 1, '2v2': 3, '4v4': 7, '8v8': 15 };
@@ -69,6 +84,17 @@ function formatStart(value) {
   return sameDay
     ? `Today ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
     : date.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+function formatPlayed(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+  if (date.toDateString() === today.toDateString()) return `today ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `yesterday ${time}`;
+  return date.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 // Value for <input type="datetime-local"> in the user's own time zone.
@@ -133,11 +159,150 @@ function MemberRow({ user, isHost }) {
   );
 }
 
-function LobbyCard({ lobby, busy, onJoin, onLeave, onClose }) {
+function shareText(lobby) {
+  if (lobby.results?.length) return `Our BGMI ${lobbyTitle(lobby)} result on SquadUp 🏆`;
+  if (lobby.ended) return `BGMI ${lobbyTitle(lobby)} lobby on SquadUp`;
+  return `Play BGMI ${lobbyTitle(lobby)} with me on SquadUp 🎮`;
+}
+
+function ResultsSection({ lobby, onChanged, onError }) {
+  const inputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+  const [viewing, setViewing] = useState(null);
+  const isMember = lobby.isHost || lobby.joined;
+  const results = lobby.results || [];
+  const spaceLeft = MAX_RESULTS - results.length;
+
+  if (!results.length && !isMember) return null;
+
+  async function handleFiles(event) {
+    const files = [...(event.target.files || [])];
+    event.target.value = '';
+    if (!files.length) return;
+
+    if (files.length > Math.min(MAX_PER_UPLOAD, spaceLeft)) {
+      onError(`Choose up to ${Math.min(MAX_PER_UPLOAD, spaceLeft)} screenshot${Math.min(MAX_PER_UPLOAD, spaceLeft) === 1 ? '' : 's'} at a time.`);
+      return;
+    }
+    if (files.some((file) => file.size > MAX_SCREENSHOT_MB * 1024 * 1024)) {
+      onError(`Each screenshot must be under ${MAX_SCREENSHOT_MB} MB.`);
+      return;
+    }
+
+    try {
+      setUploading(true);
+      const data = await uploadPlayResults(lobby._id, files);
+      onChanged(data.message || 'Result added.');
+    } catch (err) {
+      onError(err.message || 'Could not upload the screenshot.');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function remove(result) {
+    if (!window.confirm('Remove this screenshot?')) return;
+    try {
+      setDeletingId(result._id);
+      await deletePlayResult(lobby._id, result._id);
+      onChanged('Screenshot removed.');
+    } catch (err) {
+      onError(err.message || 'Could not remove the screenshot.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-400">
+          <Trophy size={13} className="text-yellow-300" /> Result screenshots
+        </p>
+        {isMember && spaceLeft > 0 && (
+          <>
+            <input ref={inputRef} type="file" accept={ACCEPTED_IMAGES} multiple onChange={handleFiles} className="hidden" />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => inputRef.current?.click()}
+              className="flex items-center gap-1.5 rounded-lg border border-purple-300/40 bg-purple-500/10 px-3 py-1.5 text-xs font-bold text-purple-100 hover:bg-purple-500/20 disabled:opacity-60"
+            >
+              {uploading ? <Loader2 size={13} className="animate-spin" /> : <ImagePlus size={13} />}
+              {uploading ? 'Uploading...' : 'Add result'}
+            </button>
+          </>
+        )}
+      </div>
+
+      {results.length === 0 ? (
+        <p className="mt-2 text-xs text-gray-400">
+          Played already? Add the result screenshot so everyone can see it.
+        </p>
+      ) : (
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {results.map((result) => (
+            <div key={result._id} className="relative overflow-hidden rounded-lg border border-white/15">
+              <button
+                type="button"
+                onClick={() => setViewing(result)}
+                className="block w-full"
+                aria-label={`Open result screenshot from ${result.uploadedBy.username}`}
+              >
+                <img src={result.url} alt="" loading="lazy" className="aspect-video w-full object-cover" />
+              </button>
+              {result.canDelete && (
+                <button
+                  type="button"
+                  disabled={deletingId === result._id}
+                  onClick={() => remove(result)}
+                  aria-label="Remove screenshot"
+                  className="absolute right-1 top-1 rounded-md bg-black/60 p-1 text-white hover:bg-red-600 disabled:opacity-60"
+                >
+                  {deletingId === result._id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {viewing && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0b0418]/90 p-4"
+          onClick={() => setViewing(null)}
+        >
+          <div className="relative max-h-full max-w-4xl" onClick={(event) => event.stopPropagation()}>
+            <img src={viewing.url} alt="Match result screenshot" className="max-h-[85dvh] w-auto rounded-xl" />
+            <p className="mt-2 text-center text-xs text-gray-300">Added by {viewing.uploadedBy.username}</p>
+            <button
+              type="button"
+              onClick={() => setViewing(null)}
+              aria-label="Close screenshot"
+              className="absolute -right-2 -top-2 rounded-full bg-white/90 p-1.5 text-black"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LobbyCard({ lobby, busy, onJoin, onLeave, onClose, onChanged, onError }) {
+  const [sharing, setSharing] = useState(false);
   const style = MODE_STYLES[lobby.mode] || MODE_STYLES.TDM;
   const ModeIcon = style.Icon;
   const isMember = lobby.isHost || lobby.joined;
   const spotsLeft = Math.max(0, lobby.playersNeeded - lobby.playersJoined);
+
+  const status = lobby.ended
+    ? { label: 'Ended', className: 'bg-white/10 text-gray-300' }
+    : lobby.full
+      ? { label: 'Full', className: 'bg-red-500/15 text-red-300' }
+      : { label: `${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left`, className: 'bg-green-500/15 text-green-300' };
 
   return (
     <div className="lift glass overflow-hidden rounded-2xl p-5 transition hover:border-purple-400/50">
@@ -161,15 +326,11 @@ function LobbyCard({ lobby, busy, onJoin, onLeave, onClose }) {
           </span>
           <h3 className="mt-3 break-words text-2xl">{lobbyTitle(lobby)}</h3>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-300">
-            <Clock size={13} /> {formatStart(lobby.startsAt)}
+            <Clock size={13} /> {lobby.ended ? `Played ${formatPlayed(lobby.startsAt)}` : formatStart(lobby.startsAt)}
           </p>
         </div>
-        <span
-          className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-bold ${
-            lobby.full ? 'bg-red-500/15 text-red-300' : 'bg-green-500/15 text-green-300'
-          }`}
-        >
-          {lobby.full ? 'Full' : `${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left`}
+        <span className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-bold ${status.className}`}>
+          {status.label}
         </span>
       </div>
 
@@ -208,14 +369,27 @@ function LobbyCard({ lobby, busy, onJoin, onLeave, onClose }) {
               <MemberRow key={player._id} user={player} />
             ))}
           </ul>
-          {lobby.players.length === 0 && (
+          {lobby.players.length === 0 && !lobby.ended && (
             <p className="mt-2 text-xs text-gray-400">No one has joined yet. Players who join show up here.</p>
           )}
         </>
       )}
 
+      <ResultsSection lobby={lobby} onChanged={onChanged} onError={onError} />
+
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.16] pt-4">
-        {lobby.isHost ? (
+        <button
+          type="button"
+          onClick={() => setSharing((value) => !value)}
+          className={`mr-auto flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-bold transition ${
+            sharing
+              ? 'border-purple-400 bg-purple-500/20 text-white'
+              : 'border-white/25 text-gray-200 hover:bg-white/[0.08]'
+          }`}
+        >
+          <Share2 size={14} /> Share
+        </button>
+        {lobby.ended ? null : lobby.isHost ? (
           <button
             type="button"
             disabled={busy}
@@ -245,7 +419,13 @@ function LobbyCard({ lobby, busy, onJoin, onLeave, onClose }) {
         )}
       </div>
 
-      {isMember && (
+      {sharing && (
+        <div className="anim-pop mt-3">
+          <ShareButtons compact url={playShareUrl(lobby._id)} text={shareText(lobby)} />
+        </div>
+      )}
+
+      {isMember && !lobby.ended && (
         <ChatPanel
           roomType="PLAY"
           roomId={lobby._id}
@@ -462,8 +642,18 @@ function CreateLobbyForm({ onCreated, onCancel }) {
 }
 
 // TDM & WOW: players post casual lobbies and invite others to play.
-function PlayTogether() {
+// focusLobbyId: a lobby opened from a shared link, shown at the top.
+function PlayTogether({ focusLobbyId = null }) {
   const [filter, setFilter] = useState('');
+  const [shared, setShared] = useState(null);
+  const [sharedId, setSharedId] = useState(focusLobbyId);
+  const [prevFocus, setPrevFocus] = useState(focusLobbyId);
+
+  // A new shared link was opened while this tab is showing.
+  if (focusLobbyId !== prevFocus) {
+    setPrevFocus(focusLobbyId);
+    setSharedId(focusLobbyId);
+  }
   const [lobbies, setLobbies] = useState([]);
   const [mine, setMine] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -495,6 +685,24 @@ function PlayTogether() {
       active = false;
     };
   }, [filter, reload]);
+
+  useEffect(() => {
+    if (!sharedId) return undefined;
+    let active = true;
+    getPlayLobby(sharedId)
+      .then((data) => {
+        if (active) setShared(data.lobby || null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setShared(null);
+        setSharedId(null);
+        setError(err.message || 'This lobby is no longer available.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [sharedId, reload]);
 
   // Someone joined, left or closed a lobby: refresh the lists.
   useEffect(() => {
@@ -534,7 +742,20 @@ function PlayTogether() {
     run(lobby, closePlayLobby, 'Lobby closed.');
   };
 
-  const cardProps = { onJoin: handleJoin, onLeave: handleLeave, onClose: handleClose };
+  const cardProps = {
+    onJoin: handleJoin,
+    onLeave: handleLeave,
+    onClose: handleClose,
+    onChanged: (message) => {
+      flash(message);
+      setReload((value) => value + 1);
+    },
+    onError: (message) => setError(message),
+  };
+
+  const sharedLobby = sharedId && shared?._id === sharedId ? shared : null;
+  const showShared = sharedLobby && !mine.some((lobby) => lobby._id === sharedLobby._id);
+  const openLobbies = showShared ? lobbies.filter((lobby) => lobby._id !== sharedLobby._id) : lobbies;
 
   return (
     <section>
@@ -593,6 +814,24 @@ function PlayTogether() {
       {feedback && <p className="anim-pop mb-4 rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-300">{feedback}</p>}
       {error && <p className="anim-pop mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
 
+      {showShared && (
+        <div className="mb-8">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-2xl text-purple-100">Shared with you</h3>
+            <button
+              type="button"
+              onClick={() => setSharedId(null)}
+              className="rounded-lg px-3 py-1.5 text-xs font-bold text-gray-300 hover:bg-white/10"
+            >
+              Hide
+            </button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <LobbyCard lobby={sharedLobby} busy={busyId === sharedLobby._id} {...cardProps} />
+          </div>
+        </div>
+      )}
+
       {mine.length > 0 && (
         <div className="mb-8">
           <h3 className="mb-3 text-2xl text-purple-100">My lobbies</h3>
@@ -629,7 +868,7 @@ function PlayTogether() {
           <RefreshCw className="mx-auto animate-spin text-purple-300" size={28} />
           <p className="mt-3 text-base text-gray-300">Loading lobbies...</p>
         </div>
-      ) : lobbies.length === 0 ? (
+      ) : openLobbies.length === 0 ? (
         <div className="glass rounded-2xl px-5 py-10 text-center">
           <p className="text-base text-gray-300">
             No open {filter || 'TDM or WOW'} lobbies right now.
@@ -644,7 +883,7 @@ function PlayTogether() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {lobbies.map((lobby) => (
+          {openLobbies.map((lobby) => (
             <LobbyCard key={lobby._id} lobby={lobby} busy={busyId === lobby._id} {...cardProps} />
           ))}
         </div>

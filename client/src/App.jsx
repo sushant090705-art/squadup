@@ -17,6 +17,7 @@ import AdminPanel from './pages/AdminPanel';
 
 import ProtectedRoute from './components/ProtectedRoute';
 import ThemeToggle from './components/ThemeToggle';
+import { isInstalledApp, isLoggedIn } from './utils/appEnv';
 
 // Landing and Dashboard have the toggle in their own header.
 function FloatingThemeToggle() {
@@ -25,12 +26,19 @@ function FloatingThemeToggle() {
   return <ThemeToggle floating />;
 }
 
+// The installed app opens at "/": send signed-in players straight to
+// their dashboard instead of the marketing page.
+function Home() {
+  if (isLoggedIn() && isInstalledApp()) return <Navigate to="/dashboard" replace />;
+  return <LandingPage />;
+}
+
 function App() {
   return (
     <BrowserRouter>
       <FloatingThemeToggle />
       <Routes>
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<Home />} />
 
         <Route path="/register" element={<Register />} />
         <Route path="/login" element={<Login />} />

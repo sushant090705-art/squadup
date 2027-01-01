@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const Scrim = require('../models/Scrim');
+const PlayLobby = require('../models/PlayLobby');
 const { buildLeaderboard } = require('./scrimResultsController');
 const allowedOrigins = require('../config/allowedOrigins');
 const { computeScrimStatus } = require('../utils/scrimStatus');
@@ -325,5 +326,157 @@ exports.scrimInviteImage = async (req, res) => {
   }
 };
 
+// ---------- TDM / WOW lobbies ----------
+
+const PLAY_TAB = 'TDM & WOW';
+
+async function loadPlayLobby(id) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
+  const lobby = await PlayLobby.findById(id)
+    .select('mode teamSize map mapCode description playersNeeded players startsAt expiresAt status results host')
+    .populate('host', 'username')
+    .lean();
+  if (!lobby) return null;
+  const ended = lobby.status !== 'OPEN' || new Date(lobby.expiresAt).getTime() <= Date.now();
+  return { lobby, ended };
+}
+
+function playTitle(lobby) {
+  if (lobby.mode === 'TDM') {
+    return `TDM ${lobby.teamSize}${lobby.map && lobby.map !== 'Any' ? ` · ${lobby.map}` : ''}`;
+  }
+  return lobby.map ? `WOW · ${lobby.map}` : 'WOW custom map';
+}
+
+function playDescription({ lobby, ended }) {
+  const host = lobby.host?.username || 'A player';
+  const spotsLeft = Math.max(0, lobby.playersNeeded - (lobby.players || []).length);
+  const hasResults = (lobby.results || []).length > 0;
+  const parts = [
+    ended
+      ? `${host}'s BGMI ${lobby.mode} lobby${hasResults ? ' · result inside' : ''}`
+      : `${host} is looking for ${spotsLeft} player${spotsLeft === 1 ? '' : 's'}`,
+    !ended ? `Starts ${new Date(lobby.startsAt).getTime() <= Date.now() ? 'now' : formatWhen(lobby.startsAt)}` : '',
+    lobby.mapCode ? `Map code ${lobby.mapCode}` : '',
+    lobby.description ? clip(lobby.description, 120) : ''
+  ].filter(Boolean);
+  return `${parts.join(' · ')}. ${ended ? 'See it' : 'Join'} on SquadUp!`;
+}
+
+// Cloudinary can crop the first result screenshot to a 1200x630 preview.
+function resultPreviewUrl(url) {
+  return /\/image\/upload\//.test(url)
+    ? url.replace('/image/upload/', '/image/upload/c_fill,g_auto,w_1200,h_630,q_auto,f_jpg/')
+    : url;
+}
+
+// @route GET /share/play/:id
+exports.playSharePage = async (req, res, next) => {
+  try {
+    const data = await loadPlayLobby(req.params.id);
+    if (!data) return res.redirect(302, clientUrl());
+
+    const { lobby, ended } = data;
+    const target = `${clientUrl()}/dashboard?tab=${encodeURIComponent(PLAY_TAB)}&lobby=${encodeURIComponent(req.params.id)}`;
+    const hasResults = (lobby.results || []).length > 0;
+    const title = `${hasResults ? 'Result: ' : ''}${playTitle(lobby)} | SquadUp`;
+    const description = playDescription(data);
+    const image = hasResults
+      ? resultPreviewUrl(lobby.results[0].url)
+      : `${publicBase(req)}/share/play/${lobby._id}/image.png?v=${ended ? 'ended' : (lobby.players || []).length}`;
+
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.status(200).type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escapeHtml(title)}</title>
+<meta name="description" content="${escapeHtml(description)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SquadUp">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:image" content="${escapeHtml(image)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="${escapeHtml(target)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${escapeHtml(title)}">
+<meta name="twitter:description" content="${escapeHtml(description)}">
+<meta name="twitter:image" content="${escapeHtml(image)}">
+<meta http-equiv="refresh" content="0; url=${escapeHtml(target)}">
+</head>
+<body style="background:#0b0616;color:#fff;font-family:sans-serif;text-align:center;padding:40px">
+<p>Opening the lobby…</p>
+<p><a style="color:#c4b5fd" href="${escapeHtml(target)}">Tap here if nothing happens</a></p>
+</body>
+</html>`);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+function renderPlaySvg({ lobby, ended }) {
+  const joined = (lobby.players || []).length;
+  const total = lobby.playersNeeded + 1;
+  const filled = Math.min(1, (joined + 1) / total);
+  const spotsLeft = Math.max(0, lobby.playersNeeded - joined);
+  const badge = ended ? 'ENDED' : spotsLeft === 0 ? 'FULL' : 'OPEN';
+  const accent = lobby.mode === 'TDM' ? '#ec4899' : '#22d3ee';
+  const details = lobby.mode === 'TDM'
+    ? [['FORMAT', lobby.teamSize], ['MAP', lobby.map || 'Any']]
+    : [['MAP', lobby.map || 'Custom map'], ['MAP CODE', lobby.mapCode || '—']];
+  details.push(['HOST', lobby.host?.username || 'Player']);
+  details.push(['STARTS', new Date(lobby.startsAt).getTime() <= Date.now() ? 'Now' : formatWhen(lobby.startsAt)]);
+
+  const detailSvg = details.map(([label, value], index) => {
+    const x = 60 + (index % 2) * 540;
+    const y = 250 + Math.floor(index / 2) * 100;
+    return `
+    <text x="${x}" y="${y}" font-size="20" font-weight="700" fill="#c4b5fd" letter-spacing="3">${label}</text>
+    <text x="${x}" y="${y + 42}" font-size="34" font-weight="800" fill="#ffffff">${escapeHtml(clip(value, 24))}</text>`;
+  }).join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5a2a9a"/>
+      <stop offset="0.55" stop-color="#2a1650"/>
+      <stop offset="1" stop-color="#0b0616"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1120" cy="40" r="220" fill="${accent}" fill-opacity="0.2"/>
+  <text x="60" y="78" font-size="34" font-weight="800" fill="#ffffff">SQUAD<tspan fill="#c084fc">UP</tspan></text>
+  <rect x="${1140 - badge.length * 13 - 36}" y="44" width="${badge.length * 13 + 36}" height="44" rx="22" fill="${badge === 'OPEN' ? '#10b981' : '#a855f7'}" fill-opacity="0.28"/>
+  <text x="1122" y="74" font-size="20" font-weight="800" fill="#ffffff" text-anchor="end">${badge}</text>
+  <text x="60" y="160" font-size="60" font-weight="800" fill="#ffffff">BGMI ${lobby.mode}</text>
+  <text x="60" y="200" font-size="26" fill="#d8b4fe">${lobby.mode === 'TDM' ? 'Team Deathmatch' : 'World of Wonder'} · play together</text>
+  ${detailSvg}
+  <text x="60" y="502" font-size="22" font-weight="700" fill="#ffffff">${joined + 1}/${total} players${!ended && spotsLeft ? `  ·  ${spotsLeft} spot${spotsLeft === 1 ? '' : 's'} left` : ''}</text>
+  <rect x="60" y="520" width="1080" height="18" rx="9" fill="#ffffff" fill-opacity="0.12"/>
+  <rect x="60" y="520" width="${Math.max(18, Math.round(1080 * filled))}" height="18" rx="9" fill="${accent}"/>
+  <text x="1140" y="595" font-size="24" font-weight="800" fill="#f9a8d4" text-anchor="end">${ended ? 'Tap to view →' : 'Tap to join →'}</text>
+</svg>`;
+}
+
+// @route GET /share/play/:id/image.png
+exports.playShareImage = async (req, res) => {
+  try {
+    if (!sharp) return res.redirect(302, FALLBACK_IMAGE);
+    const data = await loadPlayLobby(req.params.id);
+    if (!data) return res.redirect(302, FALLBACK_IMAGE);
+
+    const png = await sharp(Buffer.from(renderPlaySvg(data))).png().toBuffer();
+    res.set('Cache-Control', 'public, max-age=300');
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.status(200).type('png').send(png);
+  } catch (error) {
+    console.error('Play share image error:', error.message);
+    return res.redirect(302, FALLBACK_IMAGE);
+  }
+};
+
 exports.renderSvg = renderSvg;
 exports.renderInviteSvg = renderInviteSvg;
+exports.renderPlaySvg = renderPlaySvg;

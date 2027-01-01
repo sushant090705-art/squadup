@@ -11,12 +11,13 @@ function scrimShareUrl(scrimId, kind) {
   return kind === 'scrim' ? `${base}/invite` : base;
 }
 
-function ShareButtons({ scrimId, title, kind = 'leaderboard', compact = false }) {
+// Pass url + text to share anything else (e.g. a TDM/WOW lobby).
+function ShareButtons({ scrimId, title, kind = 'leaderboard', compact = false, url: customUrl, text: customText }) {
   const [copied, setCopied] = useState(false);
-  const url = scrimShareUrl(scrimId, kind);
-  const text = kind === 'scrim'
+  const url = customUrl || scrimShareUrl(scrimId, kind);
+  const text = customText || (kind === 'scrim'
     ? `Join "${title}" scrim on SquadUp 🎮`
-    : `${title} leaderboard on SquadUp`;
+    : `${title} leaderboard on SquadUp`);
   const size = compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm';
 
   async function nativeShare() {
