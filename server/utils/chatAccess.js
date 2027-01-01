@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Squad = require('../models/Squad');
 const Scrim = require('../models/Scrim');
 const ScrimRegistration = require('../models/ScrimRegistration');
+const PlayLobby = require('../models/PlayLobby');
 const { CHAT_ROOM_TYPES } = require('../models/ChatMessage');
 
 // Registrations whose players may use the scrim lobby chat.
@@ -23,8 +24,20 @@ function roomKey(room) {
 
 // Squad chat: squad members only.
 // Scrim chat: the host plus players of an active registration.
+// Play chat: the host and players of a TDM/WOW lobby still running.
 async function canAccessRoom(userId, room) {
   if (!userId || !room) return false;
+
+  if (room.roomType === 'PLAY') {
+    return Boolean(
+      await PlayLobby.exists({
+        _id: room.roomId,
+        status: 'OPEN',
+        expiresAt: { $gt: new Date() },
+        $or: [{ host: userId }, { players: userId }]
+      })
+    );
+  }
 
   if (room.roomType === 'SQUAD') {
     return Boolean(
@@ -56,6 +69,11 @@ async function roomMemberIds(room) {
     return squad ? squad.members.map(String) : [];
   }
 
+  if (room.roomType === 'PLAY') {
+    const lobby = await PlayLobby.findById(room.roomId).select('host players').lean();
+    return lobby ? [...new Set([String(lobby.host), ...lobby.players.map(String)])] : [];
+  }
+
   const [scrim, registrations] = await Promise.all([
     Scrim.findById(room.roomId).select('createdBy').lean(),
     ScrimRegistration.find({
@@ -74,13 +92,18 @@ async function roomMemberIds(room) {
 async function userRooms(userId) {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [squads, hostedScrims, registrations] = await Promise.all([
+  const [squads, hostedScrims, registrations, playLobbies] = await Promise.all([
     Squad.find({ members: userId }).select('_id').lean(),
     Scrim.find({ createdBy: userId, startsAt: { $gte: since } }).select('_id').lean(),
     ScrimRegistration.find({
       players: userId,
       status: { $in: SCRIM_CHAT_STATUSES }
-    }).select('scrim').populate({ path: 'scrim', select: '_id startsAt' }).lean()
+    }).select('scrim').populate({ path: 'scrim', select: '_id startsAt' }).lean(),
+    PlayLobby.find({
+      status: 'OPEN',
+      expiresAt: { $gt: new Date() },
+      $or: [{ host: userId }, { players: userId }]
+    }).select('_id').lean()
   ]);
 
   const scrimIds = new Set(hostedScrims.map((scrim) => String(scrim._id)));
@@ -92,7 +115,8 @@ async function userRooms(userId) {
 
   return [
     ...squads.map((squad) => ({ roomType: 'SQUAD', roomId: String(squad._id) })),
-    ...[...scrimIds].map((roomId) => ({ roomType: 'SCRIM', roomId }))
+    ...[...scrimIds].map((roomId) => ({ roomType: 'SCRIM', roomId })),
+    ...playLobbies.map((lobby) => ({ roomType: 'PLAY', roomId: String(lobby._id) }))
   ];
 }
 

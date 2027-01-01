@@ -21,6 +21,7 @@ import {
   X,
   LogOut,
   RefreshCw,
+  Crosshair,
 } from 'lucide-react';
 
 import FindSquads from '../components/squads/FindSquads';
@@ -32,6 +33,7 @@ import ChatPanel from '../components/chat/ChatPanel';
 import ThemeToggle from '../components/ThemeToggle';
 import NotificationBell from '../components/NotificationBell';
 import Rankings from '../components/stats/Rankings';
+import PlayTogether from '../components/play/PlayTogether';
 import InstallAppButton from '../components/InstallAppButton';
 import ShareButtons from '../components/ShareButtons';
 import ProfileMenu from '../components/ProfileMenu';
@@ -200,6 +202,7 @@ function Dashboard() {
     { name: 'Find Players', icon: UserRoundSearch },
     { name: 'Find Squads', icon: Users },
     { name: 'Scrims', icon: Trophy },
+    { name: 'TDM & WOW', icon: Crosshair },
     { name: 'Rankings', icon: Medal },
     { name: 'My Registrations', icon: CheckCircle2 },
     { name: 'My Squad', icon: Shield },
@@ -1524,6 +1527,8 @@ function Dashboard() {
           {activeTab === 'My Squad' && <MySquad />}
 
           {activeTab === 'Rankings' && <Rankings />}
+
+          {activeTab === 'TDM & WOW' && <PlayTogether />}
           </div>
 
           <footer className="border-t border-white/[0.16] py-6 text-center text-xs text-gray-600">
