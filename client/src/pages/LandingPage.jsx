@@ -8,6 +8,7 @@ import {
 import landingImages from './landingImages';
 import Operator from '../components/art/Operator';
 import ThemeToggle from '../components/ThemeToggle';
+import { isLoggedIn } from '../utils/appEnv';
 import { BattleRoyaleScene, SurvivalScene, TacticalScene } from '../components/art/GameArt';
 
 const IMG = landingImages;
@@ -95,6 +96,7 @@ function SectionHead({ kicker, children, text }) {
 
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
+  const signedIn = isLoggedIn();
   const [tab, setTab] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -142,8 +144,8 @@ export default function LandingPage() {
             </nav>
             <div className="flex items-center gap-2 sm:gap-3">
               <ThemeToggle />
-              <Link to="/login" className="hidden px-3 text-sm font-bold text-gray-200 transition hover:text-purple-300 sm:block">Login</Link>
-              <Link to="/register" className="whitespace-nowrap rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 px-3 py-2 text-xs font-bold shadow-[0_10px_26px_-10px_rgba(255,77,148,0.9)] transition hover:brightness-110 sm:px-4 sm:py-2.5 sm:text-sm">Get Started</Link>
+              {!signedIn && <Link to="/login" className="hidden px-3 text-sm font-bold text-gray-200 transition hover:text-purple-300 sm:block">Login</Link>}
+              <Link to={signedIn ? '/dashboard' : '/register'} className="whitespace-nowrap rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 px-3 py-2 text-xs font-bold shadow-[0_10px_26px_-10px_rgba(255,77,148,0.9)] transition hover:brightness-110 sm:px-4 sm:py-2.5 sm:text-sm">{signedIn ? 'Open Dashboard' : 'Get Started'}</Link>
               <button onClick={() => setMenu((v) => !v)} aria-label="Toggle navigation" className="grid h-10 w-10 place-items-center rounded-lg border border-white/15 md:hidden">
                 {menu ? <X size={20} /> : <Menu size={20} />}
               </button>
@@ -152,7 +154,7 @@ export default function LandingPage() {
           {menu && (
             <div className="anim-pop border-t border-white/10 bg-[#1d0e3b] px-4 py-3 md:hidden">
               {nav.map(([l, h]) => <a key={h} href={h} onClick={() => setMenu(false)} className="block rounded-lg px-3 py-3 text-sm font-semibold text-gray-200 hover:bg-white/5">{l}</a>)}
-              <Link to="/login" className="block rounded-lg px-3 py-3 text-sm font-bold text-purple-300">Login</Link>
+              <Link to={signedIn ? '/dashboard' : '/login'} className="block rounded-lg px-3 py-3 text-sm font-bold text-purple-300">{signedIn ? 'Dashboard' : 'Login'}</Link>
             </div>
           )}
         </header>

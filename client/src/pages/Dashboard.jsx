@@ -348,6 +348,9 @@ function Dashboard() {
         if (/banned/i.test(error.message || '')) {
           window.alert(error.message);
           handleLogout();
+        } else if (/invalid or expired token|account not found/i.test(error.message || '')) {
+          // The saved login ran out (tokens last 7 days): sign in again.
+          handleLogout();
         }
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps

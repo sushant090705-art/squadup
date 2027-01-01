@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import {
   Gamepad2,
@@ -14,6 +14,7 @@ import {
 
 import { loginUser } from '../services/authService';
 import Operator from '../components/art/Operator';
+import { isLoggedIn } from '../utils/appEnv';
 
 // Only same-site paths, so a crafted link cannot send users elsewhere.
 function safeNext(search) {
@@ -74,6 +75,11 @@ function Login() {
 
   const fieldClass =
     'w-full rounded-xl border border-white/15 bg-white/[0.07] px-4 py-4 text-[15px] text-white outline-none transition placeholder:text-gray-600 focus:border-purple-400 focus:bg-white/10 focus:ring-4 focus:ring-purple-500/20';
+
+  // Already signed in (e.g. the app reopened on this page): skip the form.
+  if (isLoggedIn()) {
+    return <Navigate to={safeNext(location.search) || '/dashboard'} replace />;
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center p-4 text-white sm:p-6">
